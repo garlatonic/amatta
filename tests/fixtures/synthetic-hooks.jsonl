@@ -1,0 +1,11 @@
+{"hook_event_name":"SessionStart","session_id":"sample-a","cwd":"C:\\예제 작업\\첫 폴더","source":"startup","transcript_path":"SAMPLE_PRIVATE_TRANSCRIPT"}
+{"hook_event_name":"SessionStart","session_id":"sample-b","cwd":"C:\\예제 작업\\첫 폴더","source":"startup"}
+{"hook_event_name":"SessionStart","session_id":"sample-c","cwd":"C:\\예제 작업\\다른 폴더","source":"startup"}
+{"hook_event_name":"UserPromptSubmit","session_id":"sample-a","turn_id":"turn-a","prompt":"SAMPLE_PRIVATE_PROMPT"}
+{"hook_event_name":"PreToolUse","session_id":"sample-a","turn_id":"turn-a","tool_name":"Bash","tool_use_id":"call-a","tool_input":{"command":"SAMPLE_PRIVATE_COMMAND"}}
+{"hook_event_name":"PermissionRequest","session_id":"sample-a","turn_id":"turn-a","tool_name":"Bash","tool_input":{"description":"SAMPLE_PRIVATE_REASON"}}
+{"hook_event_name":"PostToolUse","session_id":"sample-a","turn_id":"turn-a","tool_name":"Bash","tool_use_id":"call-a","tool_response":"SAMPLE_PRIVATE_RESULT"}
+{"hook_event_name":"PreToolUse","session_id":"sample-b","turn_id":"turn-b","tool_name":"request_user_input","tool_use_id":"call-b","tool_input":{"questions":["SAMPLE_PRIVATE_QUESTION?"]}}
+{"hook_event_name":"Stop","session_id":"sample-a","turn_id":"turn-a","stop_hook_active":false,"last_assistant_message":"SAMPLE_PRIVATE_QUESTION?"}
+{"hook_event_name":"Interrupt","session_id":"sample-b","turn_id":"turn-b"}
+{"hook_event_name":"SessionEnd","session_id":"sample-c","reason":"other"}

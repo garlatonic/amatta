@@ -41,7 +41,7 @@ const eventNames: Record<string, string> = {
   'session-start': '세션 시작', 'session-end': '세션 종료',
   'prompt-submit': '입력 제출', 'tool-start': '도구 호출 시작', 'tool-finish': '도구 호출 종료',
   'approval-signal': '승인 요청 발생', 'stop-signal': '응답 종료 신호', interrupt: '중단 관측',
-  'input-request': '입력 요청', 'approval-request': '승인 요청', 'request-resolved': '요청 해소',
+  'input-signal': '입력 요청 발생', 'input-request': '입력 요청', 'approval-request': '승인 요청', 'request-resolved': '요청 해소',
 };
 
 export function eventSummary(observation: Observation | null) {

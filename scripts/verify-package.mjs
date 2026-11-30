@@ -13,6 +13,7 @@ if (process.platform !== 'win32' || process.argv.length !== 3) {
 const distribution = resolve(process.argv[2]);
 const archive = join(distribution, 'resources', 'app.asar');
 const manager = join(distribution, 'resources/cli/scripts/codex/manage-hooks.mjs');
+const claudeManager = join(distribution, 'resources/cli/scripts/claude-code/manage-hooks.mjs');
 const readPacked = name => {
   const data = asar.extractFile(archive, normalize(name));
   assert.ok(data.length, '빈 패키지 파일 ' + name);
@@ -43,7 +44,7 @@ const run = promisify(execFile);
 const options = { cwd: scratch, windowsHide: true, timeout: 8000 };
 let collector;
 try {
-  for (const name of ['src/main/collector.mjs', 'src/main/desktop-state.mjs', 'src/adapters/codex/hook.mjs',
+  for (const name of ['src/main/collector.mjs', 'src/main/desktop-state.mjs', 'src/adapters/codex/hook.mjs', 'src/adapters/claude-code/hook.mjs',
     'src/domain/notification-policy.mjs', 'src/domain/session-store.mjs', 'src/domain/observation.mjs']) {
     await mkdir(dirname(join(scratch, name)), { recursive: true });
     await writeFile(join(scratch, name), readPacked(name), { flag: 'wx' });
@@ -72,9 +73,25 @@ try {
   assert.equal(detail.recentActivity[0].kind, 'stop-signal');
   assert.equal(session.waiting, 'unknown');
   assert.equal(session.execution, 'unknown');
+  const claudeFile = join(scratch, '.claude', 'settings.local.json');
+  await run(process.execPath, [claudeManager, 'install', claudeFile, connection], options);
+  const claudeSettings = JSON.parse(await readFile(claudeFile, 'utf8'));
+  const [{ hooks: [handler] }] = claudeSettings.hooks.PermissionRequest;
+  assert.equal(normalize(handler.command), normalize(process.execPath));
+  const claude = run(handler.command, handler.args, options);
+  claude.child.stdin.end(JSON.stringify({ session_id: 'package-test', cwd: scratch, hook_event_name: 'PermissionRequest' }));
+  const claudeOutput = await claude;
+  assert.equal(claudeOutput.stdout + claudeOutput.stderr, '');
+  const mixed = await readDesktopState(connection);
+  assert.equal(mixed.sessions.length, 2);
+  assert.equal(mixed.sessions.find(s => s.toolId === 'claude-code').attention, 'approval');
+  assert.equal(mixed.sessions.find(s => s.toolId === 'codex').attention, 'review');
+  await run(process.execPath, [claudeManager, 'uninstall', claudeFile], options);
+  await assert.rejects(stat(claudeFile), { code: 'ENOENT' });
+  assert.deepEqual(JSON.parse((await readFile(hooksFile, 'utf8')).replace(/^\uFEFF/u, '')), settings);
   await run(process.execPath, [manager, 'uninstall', hooksFile], options);
   assert.deepEqual(await readFile(hooksFile), original);
-  console.log('Amatta ' + pkg.version + ' Windows 패키지 리소스, 동봉 Hook 설치·합성 Stop 수신·원복 통과');
+  console.log('Amatta ' + pkg.version + ' Windows 패키지 리소스, Codex·Claude Code Hook 설치·합성 신호 분리·원복 통과');
 } finally {
   try { await collector?.close(); }
   finally { await rm(scratch, { recursive: true, force: true, maxRetries: 3 }); }

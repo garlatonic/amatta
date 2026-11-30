@@ -10,14 +10,15 @@ export default {
   },
   directories: { output: 'release' },
   files: [
-    'dist/**/*', 'src/main/**/*', 'src/preload/**/*', 'src/adapters/codex/hook.mjs', 'src/domain/**/*.mjs',
+    'dist/**/*', 'src/main/**/*', 'src/preload/**/*', 'src/adapters/*/hook.mjs', 'src/domain/**/*.mjs',
     '!node_modules/**/*',
   ],
   // The user's Node runtime must be able to open the Hook scripts outside app.asar.
   extraResources: [{
     from: '.', to: 'cli',
     filter: ['scripts/codex/manage-hooks.mjs', 'scripts/codex/hook-config.mjs', 'scripts/codex/forward-hook.mjs',
-      'src/adapters/codex/hook.mjs', 'src/domain/observation.mjs'],
+      'scripts/claude-code/manage-hooks.mjs', 'scripts/claude-code/hook-config.mjs', 'scripts/claude-code/forward-hook.mjs',
+      'scripts/shared/*.mjs', 'src/adapters/*/hook.mjs', 'src/domain/observation.mjs'],
   }],
   win: { icon: 'src/main/amatta.ico', executableName: 'Amatta' },
   nsis: {

@@ -42,8 +42,8 @@ async function checkState(connection, inputs) {
     assert.ok(!json.includes(token));
     const state = JSON.parse(json);
     assert.equal(state.evidence, 'synthetic');
-    assert.equal(state.capabilities.length, 1);
-    const [adapter] = state.capabilities;
+    const adapter = state.capabilities.find(item => item.toolId === 'codex' && item.channel === 'hook');
+    assert.ok(adapter);
     assert.equal(adapter.displayName, desktop ? 'Codex CLI' : undefined);
     assert.equal(adapter.toolId, 'codex');
     assert.equal(adapter.channel, 'hook');

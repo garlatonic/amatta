@@ -25,7 +25,7 @@ if (packagedExe && (process.platform !== 'win32' || !packagedExe.toLowerCase().e
   throw new Error('Windows에 설치하거나 압축을 푼 Amatta 실행 파일을 지정하세요: ' + packagedExe);
 }
 const label = rendererOnly ? '브라우저 렌더러' : packagedExe ? '패키징한 Amatta' : 'Electron 대시보드';
-const forwarder = join(packagedExe ? join(dirname(packagedExe), 'resources', 'cli') : root, 'scripts', 'codex', 'forward-hook.mjs');
+const scriptsRoot = join(packagedExe ? join(dirname(packagedExe), 'resources', 'cli') : root, 'scripts');
 
 async function screenshot(page, name, options = {}) {
   if (!screenshotDir) return;
@@ -125,12 +125,25 @@ async function verifyKoreanGlyphs(page) {
   }
 }
 
-async function sendHook(connectionFile, session, kind, fields = {}) {
+async function sendHook(connectionFile, session, kind, fields = {}, toolId = 'codex') {
+  const forwarder = join(scriptsRoot, toolId, 'forward-hook.mjs');
   const child = runFile(process.execPath, [forwarder, connectionFile],
     { timeout: 4000, windowsHide: true });
   child.child.stdin.end(JSON.stringify({ session_id: session.id, cwd: session.path, hook_event_name: kind, ...fields }));
   const { stdout, stderr } = await child;
   assert.equal(stdout + stderr, '');
+}
+
+async function verifyToolFilter(page, connection, working) {
+  await sendHook(connection, working, 'Elicitation', { prompt_id: 'claude-prompt' }, 'claude-code');
+  const filter = page.getByLabel('도구 필터', { exact: true });
+  const detail = page.locator('#session-detail');
+  await filter.getByRole('radio', { name: 'Claude Code', exact: true }).click();
+  await detail.getByText('입력 요청 발생 · 현재 대기 여부와 해소 여부 미확인', { exact: true }).waitFor();
+  assert.deepEqual(await page.locator('button[data-session-id]').evaluateAll(rows => rows.map(row => row.dataset.toolId)), ['claude-code']);
+  await filter.getByRole('radio', { name: 'Codex CLI', exact: true }).click();
+  await page.locator('button[data-tool-id="codex"][data-session-id="' + working.id + '"]').click();
+  await detail.getByText('응답 종료 신호 · 현재 진행 여부 미확인', { exact: true }).waitFor();
 }
 
 async function verifyRetainedDetail(page, connectionFile, working) {
@@ -679,6 +692,8 @@ async function verify() {
     assert.equal(await page.getByRole('switch', { name: '알림 상세 요약', exact: true }).isChecked(), true);
     stage = '세션별 요약·상세 분리와 보관 한도 표시';
     await verifyRetainedDetail(page, connection, working);
+    stage = '같은 ID를 가진 Codex·Claude Code 세션의 도구 필터와 상세';
+    await verifyToolFilter(page, connection, working);
     if (!rendererOnly) {
       stage = '전용 프로필에서 앱 자체 수집기 시작·종료와 두 번째 실행';
       await dashboard.close();

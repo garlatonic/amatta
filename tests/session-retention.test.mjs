@@ -192,3 +192,43 @@ test('받은 시각만 남은 구형 관측을 제거해도 새 세션의 독립
   }).session;
   assert.equal(session.currentTurnId, 'fresh');
 });
+
+test('만료되거나 정원에서 교체된 도구의 순서 경계가 다른 도구의 첫 신호를 가리지 않는다', () => {
+  for (const eviction of ['ttl', 'capacity']) {
+    for (const [first, second] of [['claude-code', 'codex'], ['codex', 'claude-code']]) {
+      const { send, store, time, notifications } = fixture();
+      const old = { toolId: first, nativeSessionId: 'shared', sourceAt: '2030-01-01T00:00:00.000Z' };
+      send('session-end', undefined, old);
+      if (eviction === 'ttl') {
+        store.listSessions({ now: time() + sessionRetention.endedMs });
+      } else {
+        for (let i = 1; i < sessionRetention.sessions; i++) {
+          send('prompt-submit', 'active', { toolId: first, nativeSessionId: 'busy-' + i });
+        }
+      }
+      const before = notifications();
+      const start = send('stop-signal', 'first-observation', {
+        toolId: second, nativeSessionId: 'shared', sourceAt: '2001-01-01T00:00:00.000Z',
+      });
+      assert.equal(start.disposition, 'applied');
+      assert.equal(start.session.toolId, second);
+      assert.equal(start.session.attention, 'review');
+      assert.equal(notifications(), before + 1);
+      assert.equal(send('stop-signal', 'first-observation', old).session, null);
+      assert.equal(notifications(), before + 1);
+    }
+  }
+});
+
+test('임의의 도구 ID가 계속 추가돼도 보관 경계의 개수와 세션 정원이 제한된다', () => {
+  const { send, store } = fixture();
+  for (let i = 0; i < sessionRetention.sessions; i++) send('prompt-submit', 'active', { toolId: 'tool-' + i });
+  for (let i = 0; i < 500; i++) assert.equal(send('stop-signal', 'extra', { toolId: 'extra-' + i }).session, null);
+  const retained = store.retentionStats();
+  assert.equal(retained.sessions, sessionRetention.sessions);
+  assert.equal(retained.toolHistories, sessionRetention.sessions);
+  send('session-end', undefined, { toolId: 'tool-0' });
+  assert.equal(send('stop-signal', 'extra', { toolId: 'extra-0' }).session, null);
+  assert.equal(send('prompt-submit', 'new', { toolId: 'extra-0' }).disposition, 'applied');
+  assert.equal(store.retentionStats().toolHistories, retained.toolHistories);
+});

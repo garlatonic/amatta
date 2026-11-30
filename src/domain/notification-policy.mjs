@@ -1,5 +1,5 @@
 const categories = new Map([
-  ['stop-signal', 'stop'], ['approval-signal', 'approval'],
+  ['stop-signal', 'stop'], ['approval-signal', 'approval'], ['input-signal', 'input'],
   ['approval-request', 'approval'], ['input-request', 'input'],
 ]);
 
@@ -56,6 +56,7 @@ export function createNotificationPolicy() {
     const title = [event.evidence === 'synthetic' ? 'Amatta (합성)' : 'Amatta', label(event.displayName || toolId, 48), session].join(' · ');
     let body = '응답 종료 신호를 받았습니다. 현재 진행 여부는 미확인입니다.';
     if (event.kind === 'approval-signal') body = '승인 요청이 발생했습니다. 현재 대기 및 해소 여부는 미확인입니다.';
+    if (event.kind === 'input-signal') body = '입력 요청이 발생했습니다. 현재 대기 및 해소 여부는 미확인입니다.';
     if (event.kind === 'approval-request') body = '승인 대기가 확인됐습니다. 해당 터미널에서 요청을 확인하세요.';
     if (event.kind === 'input-request') body = '입력 대기가 확인됐습니다. 해당 터미널에서 질문을 확인하세요.';
     if (settings.details) {

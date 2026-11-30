@@ -132,7 +132,7 @@ async function readConnection(file) {
 
 const noticeEvent = fields({
   runId: string, evidence: oneOf('live', 'synthetic'), sequence,
-  kind: oneOf('approval-signal', 'approval-request', 'input-request', 'stop-signal'),
+  kind: oneOf('approval-signal', 'approval-request', 'input-signal', 'input-request', 'stop-signal'),
   toolId: string, sessionNamespace: string, nativeSessionId: string, displayName: string,
   projectName: optional(string), toolName: optional(string), nativeTurnId: optional(string),
   nativeRequestId: optional(string), waiting: optional(oneOf('confirmed', 'unknown', 'no')),

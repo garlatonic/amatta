@@ -1,0 +1,2 @@
+{"nativeSessionId":"session-a","sourceEvent":"SessionStart","kind":"session-start","startSource":"startup"}
+{"nativeSessionId":"session-a","sourceEvent":"SessionEnd","kind":"session-end"}

@@ -293,3 +293,20 @@ Windows x64, Node.js 24.7.0에서 같은 수집기와 세션으로 1만 턴을 �
 - **앱 전체 메모리** — 최신 개발 빌드에서 Electron 5개 프로세스의 작업 집합 합계는 두 창을 연 채 약 3초간 유휴 상태에서 553.41 → 555.70 MiB, 이후 합성 Hook 36건을 처리하고 세 세션의 상세를 대조한 뒤 594.82 MiB였다. 이 짧은 실행과 표의 1만 턴 수집기 측정은 별도 실험이다.
 
 이번 부하 검증에는 실제 Codex 대화나 장기간의 실사용 트래픽을 사용하지 않았다. [측정 스크립트](../scripts/codex/measure-retention.mjs) · [만료·재전달 회귀](../tests/session-retention.test.mjs)
+
+## 5단계 Claude Code
+
+Windows PowerShell, Node.js 24.7.0에서 Claude Code용 관찰 경로를 검증했다. 공식 명세에 따라 `prompt_id`와 `agent_id`가 제공된 관측에서만 해당 프롬프트와 하위 작업을 식별한다. `PermissionRequest`와 MCP `Elicitation`은 발생한 요청의 종류만 제공한다. 대기·해소를 단정할 수 없어 모두 미확인으로 표시한다. [Claude Code Hook 명세](https://code.claude.com/docs/en/hooks) · [설정 범위](https://code.claude.com/docs/en/settings)
+
+| 검증 경로 | 이번 실행 결과 |
+| --- | --- |
+| 두 전달기 → 수집기 → 데스크톱 조회·알림 | 합성 Hook을 같은 폴더·같은 세션 ID의 두 CLI와 다른 폴더의 세션에 전달했다. 세션 3개를 구분하고 알림 4건에서 도구명·종류·순서를 대조했다. Claude 세션 종료 뒤 Codex의 종료 신호가 독립적으로 반영됐고 요청의 대기·해소 상태가 유지됐다. |
+| 도구별 설정 관리 | 격리한 프로젝트에서 Claude 로컬 설정 병합, 반복 설치, 권한 규칙·다른 Hook 보존, 선택적 해제·원복을 검사했다. 전달 실패 시에도 표준 출력과 오류가 비고 종료 코드는 0이었다. |
+| 도메인·Windows 화면·패키징 | 전체 테스트 72건 통과, 실패·건너뜀 0건. 실제 Electron 창에서 동일 ID의 Codex·Claude 세션을 도구 필터로 전환해 서로 다른 상세를 확인했다. Windows x64 패키지에서 두 도구의 동봉 전달기·관리자로 설치·전달·원복을 검사했다. 이때 입력은 합성 Hook이었다. |
+| 이력 보관 | 세션 만료·정원 교체 뒤에도 다른 도구의 첫 종료 신호를 수락하고, 정리된 도구의 과거 신호 재전달은 억제했다. Codex 1천·1만 턴에서 모두 턴 51개, 활동 30건, 중복 키 1,024개가 남았다. |
+
+재현 명령은 `node scripts/claude-code/verify.mjs`, `node scripts/codex/verify.mjs`, `node --test`다. [혼합 통합 검증기](../scripts/claude-code/verify.mjs) · [상태·혼합 세션 검증](../tests/claude-code-hooks.test.mjs)
+
+**실제 CLI 확인 범위.** 이 Windows 환경의 PowerShell PATH와 표준 설치 경로에 Claude가 없어 Anthropic의 Windows x64 npm 패키지를 임시 폴더에 풀었다. 실행 파일은 `2.1.332 (Claude Code)`를 보고했다. 실험 전용 프로필의 `auth status --json`은 `loggedIn: false`였다. 전용 프로필과 두 임시 프로젝트의 실제 `.claude/settings.local.json`에 연동한 후, `--setting-sources local --init-only`로 CLI 세 개를 동시에 실행했다. 두 개는 같은 프로젝트에서, 한 개는 다른 프로젝트에서 실행했다. 서로 다른 원천 세션 ID 3개와 작업 경로 가명 2개를 확인했다. 세 세션 모두 시작(`startup`)과 종료를 한 번씩 수신했고 최종 상태는 `ended`였다. CLI에서 받은 턴 ID는 없었다. [비식별화한 실제 관측 예제](../tests/fixtures/observed-claude-init.jsonl) · [공식 CLI 옵션](https://code.claude.com/docs/en/cli-reference)
+
+실제 Claude 실행 파일이 있는 Windows 환경에서 `node scripts/claude-code/verify-live.mjs <claude.exe 절대 경로>`로 재현한다. 검증기는 임시 프로필과 프로젝트만 생성하며 모델에 프롬프트를 보내지 않는다. 인증된 Codex·Claude 대화의 실제 동시 사용, Claude 승인 카드·MCP 입력 화면·응답 종료와 Hook의 대조, 세션 재개·강제 종료는 미검증이다. [실수신 검증기](../scripts/claude-code/verify-live.mjs)

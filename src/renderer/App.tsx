@@ -137,7 +137,7 @@ function SessionRow({ session, capabilities, selected, onSelect }: {
   const observedTime = timeText(session.lastReceivedAt, true);
   const freshness = freshnessNames[session.freshness];
   return <li><Button variant="ghost" className="session-row" type="button" aria-pressed={selected} aria-description={session.statusText}
-    aria-controls="workspace-content" onClick={onSelect} data-session-id={session.nativeSessionId}>
+    aria-controls="workspace-content" onClick={onSelect} data-session-id={session.nativeSessionId} data-tool-id={session.toolId}>
     <Folder className="session-project-icon" size={16} aria-hidden="true" />
     <span className="session-name-line">
       <strong className="truncate" title={projectName(session)}>{projectName(session)}</strong>
@@ -194,6 +194,7 @@ export default function App() {
   const [page, setPage] = useState<'sessions' | 'settings'>('sessions');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [filter, setFilter] = useState<Filter>('all');
+  const [toolFilter, setToolFilter] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [requested, setRequested] = useState<OpenSession | null>(null);
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
@@ -236,6 +237,7 @@ export default function App() {
       setRequested(request);
       setSelectedKey(sessionKey(request.identity));
       setFilter('all');
+      setToolFilter('');
       setPage('sessions');
     }
     const unsubscribe = window.amatta.onOpenSession(open);
@@ -248,7 +250,9 @@ export default function App() {
 
   const connected = state?.connection === 'connected';
   const sessions = connected ? state.sessions : [];
+  const tools = new Map(sessions.map(session => [session.toolId, toolName(session, state?.capabilities ?? [])]));
   const visible = sessions.filter(session => {
+    if (toolFilter && session.toolId !== toolFilter) return false;
     if (filter === 'attention') return needsAttention(session);
     if (filter === 'all') return true;
     return session.execution === filter;
@@ -277,6 +281,7 @@ export default function App() {
     setRequested(null);
     setSelectedKey(null);
     setFilter('all');
+    setToolFilter('');
   }
   function toggleSidebar() {
     setSidebarOpen(!sidebarOpen);
@@ -316,6 +321,19 @@ export default function App() {
           className="shell-filters" size="sm" aria-label="세션 필터">
           {filters.map(option => <ToggleGroupItem key={option.id} value={option.id} data-filter={option.id}>{option.label}</ToggleGroupItem>)}
         </ToggleGroup>}
+        {(tools.size > 1 || toolFilter) && <ToggleGroup type="single" value={toolFilter || 'all'}
+          aria-label="도구 필터" size="sm" className="mb-2 flex-wrap justify-start"
+          onValueChange={value => {
+            if (!value) return;
+            setRequested(null);
+            setSelectedKey(null);
+            setToolFilter(value === 'all' ? '' : value);
+            setPage('sessions');
+          }}>
+          <ToggleGroupItem value="all">모든 도구</ToggleGroupItem>
+          {[...tools].sort(([a], [b]) => a.localeCompare(b)).map(([id, name]) =>
+            <ToggleGroupItem key={id} value={id}>{name}</ToggleGroupItem>)}
+        </ToggleGroup>}
         <div className="sidebar-scroll">
           {connected && state.sessionTrackingLimited && <p role="status" className="sidebar-notice text-xs">세션 보관 한도로 일부 세션이 목록에서 제외됐습니다.</p>}
           {visible.length > 0 && state ? <ul className="sidebar-rows">
@@ -351,10 +369,10 @@ export default function App() {
             !connected ? <EmptyState icon={Unplug} title="수집기에 연결할 수 없습니다" text={state.message} action="다시 연결" onAction={summary.retry} /> :
             (requested || missingSelection) && !selected ? <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없습니다" text="현재 수집기의 보관 목록에서 이 세션을 확인할 수 없습니다."
               action="전체 보기" onAction={showAll} /> :
-            sessions.length === 0 ? <EmptyState icon={Terminal} title="연결된 세션이 없습니다" text="터미널에서 Hook이 설정된 Codex 세션을 시작하세요."
+            sessions.length === 0 ? <EmptyState icon={Terminal} title="연결된 세션이 없습니다" text="터미널에서 Hook을 연결한 코딩 CLI 세션을 시작하세요."
               action="연동 설정 확인" onAction={() => setPage('settings')} /> :
             !selected ? <EmptyState icon={ListFilter} title="필터에 맞는 세션이 없습니다" text="전체 목록에서 다른 세션을 확인할 수 있습니다."
-              action="전체 보기" onAction={() => setFilter('all')} /> :
+              action="전체 보기" onAction={showAll} /> :
             windowVisible && <SelectedSession key={state.runId ?? 'legacy'} identity={selected} runId={state.runId ?? null}
               capabilities={state.capabilities} showAll={showAll} />}
         </div>

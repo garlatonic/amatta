@@ -7,9 +7,9 @@
 | 프로젝트명 | Amatta |
 | 한글 읽기 | 아마따 |
 | 권장 저장소·프로젝트 폴더명 | `amatta` |
-| 문서 버전 | 0.11 |
+| 문서 버전 | 0.12 |
 | 작성일·공식 자료 확인일 | 2026-11-28, 한국 시간 기준 |
-| 현재 단계 | 4단계 Windows x64 패키징과 사용 문서. 설치본과 개발 모드의 검증 범위는 아래 체크리스트와 기술 검증 기록을 따른다. |
+| 현재 단계 | 5단계 Claude Code 연동과 혼합 세션 검증. 도구별 실수신 범위와 남은 검증은 아래 체크리스트와 기술 검증 기록을 따른다. |
 | 초기 대상 환경 | Windows + PowerShell에서 실행하는 Codex CLI |
 | 지원 로드맵 | MVP: Codex CLI / 후속 확장: Claude Code |
 | 초기 구현안 | Electron + React + TypeScript + Vite |
@@ -32,6 +32,7 @@
 | 0.9 | 2026-11-30 | 심플형·캐릭터형 위젯 선택, 로컬 캐릭터 생성·가져오기와 신호별 동작 추가 |
 | 0.10 | 2026-11-30 | Windows 사용자별 설치 패키지, Hook 설치·복구 도구, 배포본 검증과 성능 측정 추가 |
 | 0.11 | 2026-11-30 | 현재 상태와 최근 이력의 보관 한도, 세션별 상세 조회 및 1천·1만 턴 회귀 기준 추가 |
+| 0.12 | 2026-11-30 | Claude Code Hook 전달·설정, 도구별 상태·알림·화면 분리 및 혼합 회귀 검증 반영 |
 
 ## 1. 프로젝트 목표
 
@@ -149,7 +150,7 @@ Claude Code의 공식 Hooks 문서와 알림 예제를 확인했다. 다음은 �
 
 `idle_prompt`는 응답 후 약 60초 동안 입력이 없고 백그라운드 작업이 없는 등의 조건에서 발생한다. `permission_prompt`도 지연 조건이 있어, 즉시 승인 요청을 관측하는 `PermissionRequest`와 구분해야 한다. `Stop` 뒤에 Hook이 작업을 계속시킬 수도 있다.[S9]
 
-이 차이를 Claude Code 어댑터의 검증 항목으로 둔다. 일반 대화 속 질문까지 모두 감지된다고 가정하지 않고, 실제 미해결 요청과 해소 시점은 별도로 확인한다. 사용자 PC의 Claude Code 버전·설정·Windows 동작은 아직 검증하지 않았다.
+5단계 어댑터는 승인과 MCP `Elicitation`의 요청 발생을 구분한다. `Notification`은 새 요청의 근거로 사용하지 않으며 `AskUserQuestion` 도구 호출은 도구 활동으로 기록한다. 사용자 PC에서 확인한 버전·실행 조건과 실제 수신 범위는 [기술 검증 기록](docs/TECHNICAL_VALIDATION.md#5단계-claude-code)에 정리한다.
 
 ## 4. MVP 기능 범위
 
@@ -210,16 +211,16 @@ M05는 반드시 기술 검증 대상에 포함한다. 구조화된 입력 요�
 
 ## 6. 제안 아키텍처
 
-아래 구성은 Hooks 우선 구현안이다. 로컬 수집기가 도구 식별자에 따라 어댑터로 전달하고, 어댑터가 검증한 의미만 공통 상태 관리에 넘긴다. 점선은 후속 Claude Code 연동이며, MVP에서는 Codex 경로만 구현한다.
+로컬 수집기가 도구 식별자에 따라 어댑터로 전달하고, 각 어댑터가 정규화한 관측을 공통 상태 관리에 넘긴다. 두 전달기는 같은 연결 파일을 사용한다.
 
 ```mermaid
 flowchart TD
     Codex["Codex CLI·전달 스크립트"] --> Collector["로컬 이벤트 수집기"]
-    Claude["Claude Code·전달 스크립트·후속"] -.-> Collector
+    Claude["Claude Code·전달 스크립트"] --> Collector
     Collector -->|codex| CA["Codex 어댑터"]
-    Collector -.->|claude-code| LA["Claude Code 어댑터·후속"]
+    Collector -->|claude-code| LA["Claude Code 어댑터"]
     CA --> Events["공통 이벤트·식별·중복 제거"]
-    LA -.-> Events
+    LA --> Events
     Events --> Store["세션 상태 저장소"]
     Store --> UI["React 대시보드"]
     Store --> Policy["알림 판단"]
@@ -437,11 +438,11 @@ Amatta · Codex · example-portfolio
 | `src/preload/` | 제한된 IPC 연결 |
 | `src/renderer/` | React 화면 |
 | `src/adapters/codex/` | MVP의 Codex 원천 이벤트 해석·기능 지원 정보 |
-| `src/adapters/claude-code/` | 후속 Claude Code 연동 단계에서 생성 |
+| `src/adapters/claude-code/` | Claude Code Hook 메타데이터 해석과 도구별 지원 범위 |
 | `src/domain/` | 공통 이벤트 계약, 세션 식별·상태 모델, 알림 정책 |
 | `tests/fixtures/` | 비식별화한 이벤트 예제 |
 
-공통 도메인은 특정 어댑터를 import하지 않도록 구성하고, 앱의 연결 지점에서 어댑터를 등록한다. 실제 원천 예제와 도구 구분을 검증하기 위한 합성 이벤트 예제를 구분한다. Claude Code 경로와 해당 설정 도구는 후속 연동 단계에서 만든다.
+공통 도메인은 특정 어댑터를 import하지 않도록 구성하고, 앱의 연결 지점에서 어댑터를 등록한다. 실제 원천 예제와 도구 구분을 검증하기 위한 합성 이벤트 예제를 구분한다. `scripts/claude-code/`에서 Claude Code에 맞는 설정과 전달 진입점을 제공한다.
 
 Renderer의 `nodeIntegration`은 끄고 `contextIsolation`을 사용한다. 필요한 동작만 preload로 공개하고 IPC 입력·송신자를 검증한다. 이벤트에 포함된 명령은 표시할 데이터로 취급한다.[S7]
 
@@ -525,15 +526,15 @@ Windows x64용 사용자별 NSIS 설치 파일은 `npm.cmd run package:win`으�
 
 이 단계는 Codex MVP의 완료 조건에 포함하지 않는다. 첫 버전 이후 Claude Code를 추가할 때 수행한다.
 
-- [ ] 실제 Claude Code 버전·실행 모드·설정 위치와 공식 문서 대조.
-- [ ] Claude Code 전용 Hook 전달·설정 설치·해제 구현.
+- [x] Windows에서 Claude Code 2.1.332의 프로젝트 로컬 설정과 `--init-only`를 공식 문서와 대조하고 세션 시작·종료를 실수신.
+- [x] Claude Code 전용 Hook 전달·설정 설치·해제 구현.
 - [ ] 원천 이벤트를 수집하고 발생 시점·입력 형식·반환 규칙 검증.
 - [ ] 승인 요청·입력 요청·종료 신호와 각각의 해소·확정 가능 범위 확인.
-- [ ] Claude Code 어댑터를 공통 계약에 맞게 구현하고 기능 지원표 기록.
+- [x] Claude Code 어댑터를 공통 계약에 맞게 구현하고 기능 지원표 기록.
 - [ ] Codex와 Claude Code를 같은 프로젝트와 서로 다른 프로젝트에서 함께 실행.
-- [ ] 두 도구의 상태·알림·설정이 섞이지 않는지 확인.
-- [ ] 기존 Codex 완료 기준 중 영향을 받는 항목 재확인.
-- [ ] 지원하는 도구 목록, 필터, 연동 안내와 README 갱신.
+- [x] 같은 경로·동일 ID 및 다른 경로의 합성 세션에서 상태·알림·설정 분리 확인. 실제 CLI 동시 실행은 별도 항목으로 추적.
+- [x] 기존 Codex 전달기·수집기·상태·위젯·Hook 원복 회귀 확인.
+- [x] 도구 목록, 필터, 연동 안내와 README 갱신.
 
 산출물은 Claude Code 어댑터, 실제 이벤트 예제, 도구별 지원표, 혼합 사용 검증 결과다. 공통 구조가 있다는 사실만으로 이 단계의 연동을 완료 처리하지 않는다.
 
@@ -608,7 +609,7 @@ A01~A18의 실제 CLI 연동은 Codex를 대상으로 한다. A19~A21은 공통 
 | 도구 | 개발 범위 | CLI 버전·실행 조건 | 수집 채널 | 기능별 실제 지원 검증 |
 | --- | --- | --- | --- | --- |
 | `codex` | MVP | 0.172.0, Windows PowerShell | Hook | 응답 종료 신호, 명령 승인 카드 1건에 대응하는 승인 신호, Plan 선택형 질문의 도구 호출 전후 수신. 요청 ID별 대기·해소 판정 미지원 |
-| `claude-code` | 후속 5단계 | 미확인 | Hook 후보 | 모든 항목 미검증 |
+| `claude-code` | 5단계 구현 | 2.1.332, Windows PowerShell, `--init-only` | Hook | 실제 세션 시작·종료 확인. 승인·MCP 입력·턴 종료 및 Codex 혼합 회귀는 합성 자료. 요청별 대기·해소 판정 미지원 |
 
 착수한 도구별로 7.5절의 기능 항목을 펼쳐 검증 결과, 예제 이벤트, 누락 범위, 확인 날짜를 기록한다. 후속 도구를 아직 구현하지 않았다는 상태와, 해당 CLI 자체가 기능을 제공하지 않는다는 판단을 혼동하지 않는다.
 

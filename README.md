@@ -1,6 +1,6 @@
 # Amatta
 
-Amatta(아마따)는 여러 터미널의 Codex 세션을 관찰하는 Windows 데스크톱 앱이다. 대시보드에서 승인 요청과 최근 활동을 보고, 다른 창에서 작업할 때는 상단 위젯으로 확인이 필요한 세션 수를 볼 수 있다.
+Amatta(아마따)는 여러 터미널의 코딩 CLI 세션을 관찰하는 Windows 데스크톱 앱이다. 대시보드에서 승인 요청과 최근 활동을 보고, 다른 창에서 작업할 때는 상단 위젯으로 확인이 필요한 세션 수를 볼 수 있다. Codex CLI와 Claude Code를 위한 Hook 전달기를 제공한다. 같은 폴더에서 실행한 두 도구는 세션 ID가 같아도 별도로 표시된다.
 
 ![Windows에서 대시보드 렌더러에 합성 Hook을 연결한 화면. 왼쪽은 세션 목록, 오른쪽은 승인 요청이 발생한 세션의 상세다.](docs/desktop-dashboard.png)
 
@@ -46,6 +46,22 @@ hooks.json.amatta-install.json
 hooks.json.amatta.lock
 hooks.json.*.tmp
 ```
+
+### 프로젝트에 Claude Code Hook 연결
+
+관찰할 프로젝트 루트에서 로컬 설정에 Hook을 등록하고 같은 디렉터리에서 Claude Code를 시작한다. 구성은 `args`로 Node를 직접 실행하고 `onFailure: "continue"`를 지원하는 Claude Code 2.1.295 이상을 기준으로 한다. 개발 버전에서는 아래 `$claudeManager`를 저장소의 `scripts/claude-code/manage-hooks.mjs` 절대 경로로 지정한다. [공식 명령 Hook 필드](https://code.claude.com/docs/en/hooks#command-hook-fields)
+
+```powershell
+$claudeManager = Join-Path $env:LOCALAPPDATA 'Programs/Amatta/resources/cli/scripts/claude-code/manage-hooks.mjs'
+$claudeFile = Join-Path (Get-Location) '.claude/settings.local.json'
+node $claudeManager install $claudeFile
+```
+
+Claude Code에서 프로젝트 신뢰 여부를 직접 검토하고 `/hooks`에서 등록된 명령을 확인한다. 기존 세션에서 설정 변경이 반영되지 않으면 새 세션을 시작한다. 별도 수집기를 쓸 때는 Codex와 같은 연결 파일을 `install`의 마지막 인수로 지정한다. 두 도구의 세션이 수신되면 목록에서 도구별로 필터링할 수 있다. 설정 화면에서는 도구별 수신 기록과 감지 지원 범위를 확인할 수 있다. [공식 Hook 참조](https://code.claude.com/docs/en/hooks)
+
+Claude Code 2.1.332에서 실제 세션 시작·종료를 확인했다. `PermissionRequest`는 승인 요청 발생, MCP `Elicitation`은 구조화된 입력 요청 발생으로 기록한다. 현재 대기와 해소는 미확인이다. `Stop`은 응답 종료 신호다. 이 세 신호는 합성 입력으로 검증했고 실제 대화 화면과의 대조가 남아 있다. [기술 검증 기록](docs/TECHNICAL_VALIDATION.md#5단계-claude-code)
+
+연동 해제는 `node $claudeManager uninstall $claudeFile`로 수행한다. 관리 도구는 `.claude/.amatta-backups/`의 원본과 설치 기록으로 설정을 복구한다. `.claude/settings.local.json`과 `.claude/settings.local.json.amatta-*`은 로컬 컴퓨터 경로와 설정을 포함할 수 있으므로 Git 제외 여부를 확인한다. [Claude Code 로컬 설정](https://code.claude.com/docs/en/settings)
 
 ## 개발 모드 시작
 
@@ -119,6 +135,7 @@ $state.sessions | ConvertTo-Json -Depth 10
 ```powershell
 node --test
 node .\scripts\codex\verify.mjs
+node .\scripts\claude-code\verify.mjs
 npm.cmd run verify:desktop
 npm.cmd run verify:desktop -- --renderer-only
 node ./scripts/verify-dashboard.mjs --packaged ./release/win-unpacked/Amatta.exe

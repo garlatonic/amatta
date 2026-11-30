@@ -1,6 +1,7 @@
 // Each store belongs to one collector run. A snapshot is a read-only copy for callers.
 const requestKinds = new Map([
   ['approval-signal', 'approval'],
+  ['input-signal', 'input'],
   ['approval-request', 'approval'],
   ['input-request', 'input'],
 ]);
@@ -145,7 +146,7 @@ function observeRequest(session, scope, event) {
     sequence: event.sequence, type, nativeTurnId: scope.nativeTurnId, nativeRequestId,
     agentId: scope.agentId, receivedAt: event.receivedAt, waiting: 'unknown', resolution: 'unknown',
   };
-  if (kind !== 'approval-signal') request.waitingObservedAt = event.receivedAt;
+  if (kind === 'approval-request' || kind === 'input-request') request.waitingObservedAt = event.receivedAt;
   if (!scope.requests.has(key)) session.requestCount++;
   scope.requests.set(key, request);
   if (nativeRequestId) {
@@ -231,6 +232,7 @@ function scopeAttention(scope, last) {
   if (scope?.confirmed.input) return { attention: 'input', waiting: 'confirmed' };
   let attention = 'none';
   if (last?.kind === 'approval-signal') attention = 'approval';
+  if (last?.kind === 'input-signal') attention = 'input';
   if (last?.kind === 'stop-signal') attention = 'review';
   return { attention, waiting: 'unknown' };
 }
@@ -324,14 +326,27 @@ function canBecomeCurrent(session, scope, event) {
 export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
   const sessions = new Map();
   let sequence = 0;
-  // A single watermark survives session eviction. With finite storage an
-  // unanchored signal alone can no longer distinguish an old session from a new one.
-  let sessionFloor = null;
+  // Different tools have independent clocks and can reuse the same native IDs.
+  // Keep a bounded number of independent histories. Additional adapter IDs
+  // share one conservative boundary without allocating an entry for each ID.
+  const toolHistories = new Map();
+  const overflowHistory = { floor: null };
   let sessionTrackingLimited = false;
+
+  function historyFor(toolId) {
+    let history = toolHistories.get(toolId);
+    if (!history) {
+      if (toolHistories.size >= sessionRetention.sessions) return overflowHistory;
+      history = { floor: null };
+      toolHistories.set(toolId, history);
+    }
+    return history;
+  }
 
   function forgetSession(key, session) {
     sessions.delete(key);
-    sessionFloor = includeTime(sessionFloor, session.latestTime);
+    const history = session.toolHistory;
+    history.floor = includeTime(history.floor, session.latestTime);
   }
 
   function expire(now) {
@@ -340,22 +355,24 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
     }
   }
 
-  function admit(event, stamp, key, namespace) {
-    if (sessionFloor && (!isBoundary(event) || !orderedAfter(stamp, sessionFloor))) return null;
+  function admit(event, stamp, key, namespace, history) {
+    let floor = history.floor;
+    let oldestEnded;
     if (sessions.size === sessionRetention.sessions) {
-      let oldestEnded;
       for (const item of sessions) {
         if (item[1].endedAt !== null && (!oldestEnded || item[1].endedAt < oldestEnded[1].endedAt)) oldestEnded = item;
       }
-      if (!oldestEnded || !isBoundary(event) || !orderedAfter(stamp, oldestEnded[1].latestTime)) return null;
-      forgetSession(...oldestEnded);
+      if (!oldestEnded) return null;
+      if (oldestEnded[1].toolHistory === history) floor = includeTime(floor, oldestEnded[1].latestTime);
     }
+    if (floor && (!isBoundary(event) || !orderedAfter(stamp, floor))) return null;
+    if (oldestEnded) forgetSession(...oldestEnded);
     const session = {
       toolId: event.toolId, sessionNamespace: namespace, nativeSessionId: event.nativeSessionId,
       channels: new Set(), scopes: new Map(), seen: new Map(), requestScopes: new Map(),
       resolutionMarkers: new Set(), exactResolutions: new WeakSet(), requestCount: 0,
       current: null, execution: 'unknown', lastObservation: null, lastReceivedAt: null, recentActivity: [],
-      endedAt: null, latestTime: null, scopeFloor: sessionFloor, dedupFloor: null, lostResolutions: false,
+      endedAt: null, latestTime: null, toolHistory: history, scopeFloor: floor, dedupFloor: null, lostResolutions: false,
       lostRequestIds: false, historyTruncated: false, requestTrackingLimited: false, revision: 0,
     };
     sessions.set(key, session);
@@ -374,12 +391,13 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
     const now = Date.parse(event.receivedAt);
     const stamp = occurrence(event);
     expire(now);
-    const session = sessions.get(key) ?? admit(event, stamp, key, sessionNamespace);
+    const history = historyFor(event.toolId);
+    const session = sessions.get(key) ?? admit(event, stamp, key, sessionNamespace, history);
     if (!session) {
       // An ignored session may send another hook after a slot becomes free.
       // Only an independently ordered session/turn start can admit it then.
-      if ((!event.sourceAt && !event.forwardedAt) || orderedAfter(stamp, sessionFloor)) sessionTrackingLimited = true;
-      sessionFloor = includeTime(sessionFloor, stamp);
+      if ((!event.sourceAt && !event.forwardedAt) || orderedAfter(stamp, history.floor)) sessionTrackingLimited = true;
+      history.floor = includeTime(history.floor, stamp);
       return { disposition: 'historical', session: null };
     }
     session.latestTime = includeTime(session.latestTime, stamp);
@@ -541,7 +559,7 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
 
   // Counts for local retention measurements. This API is not sent over IPC.
   function retentionStats() {
-    const counts = { sessions: sessions.size, scopes: 0, requests: 0, dedupKeys: 0, resolutionMarkers: 0 };
+    const counts = { sessions: sessions.size, toolHistories: toolHistories.size, scopes: 0, requests: 0, dedupKeys: 0, resolutionMarkers: 0 };
     for (const session of sessions.values()) {
       counts.scopes += session.scopes.size;
       counts.requests += session.requestCount;

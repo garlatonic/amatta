@@ -73,11 +73,20 @@ export default function Settings({ state, settings, busy, error, onRetry, onChan
     <section aria-labelledby="collector-heading">
       <h2 id="collector-heading" className="text-lg font-semibold">수집기 연동</h2>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        수집기와 프로젝트 Hook에 같은 연결 파일을 지정하세요. Codex에서{' '}
-        <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">/hooks</code>를 열면
-        Amatta 전달 명령과 신뢰 상태를 확인할 수 있습니다.
+        수집기와 프로젝트 Hook에 같은 연결 파일을 지정하세요. 각 CLI의{' '}
+        <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">/hooks</code>에서
+        등록된 Amatta 전달 명령을 확인할 수 있습니다.
       </p>
       {state?.connection === 'connected' ? <div className="mt-3 border-t border-border">
+        <ul className="divide-y divide-border" aria-label="도구별 수신 기록">
+          {state.capabilities.map(cap => {
+            const count = state.sessions.filter(s => s.toolId === cap.toolId && s.channels.includes(cap.channel)).length;
+            return <li key={cap.toolId + '/' + cap.channel} className="flex justify-between gap-3 py-2 text-sm">
+              <span>{cap.displayName ?? cap.toolId}</span>
+              <span className="text-muted-foreground">{count ? '수신한 세션 ' + count + '개' : '보관된 수신 기록 없음'}</span>
+            </li>;
+          })}
+        </ul>
         <CapabilityAccordion capabilities={state.capabilities} />
       </div> : <p className="mt-3 text-sm text-muted-foreground">
         {state?.message ?? '연결을 확인하면 감지 지원 범위를 표시합니다.'}

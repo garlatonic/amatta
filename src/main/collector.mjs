@@ -5,12 +5,19 @@ import { createServer } from 'node:http';
 import { win32 } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { adaptHook, codexDisplayName, codexHookCapabilities } from '../adapters/codex/hook.mjs';
+import { adaptHook as adaptCodexHook, codexDisplayName, codexHookCapabilities } from '../adapters/codex/hook.mjs';
+import { adaptHook as adaptClaudeHook, claudeDisplayName, claudeHookCapabilities } from '../adapters/claude-code/hook.mjs';
 import { createSessionStore } from '../domain/session-store.mjs';
 import { isSessionIdentity } from '../domain/observation.mjs';
 import { notificationType } from '../domain/notification-policy.mjs';
 
 const maxBodyBytes = 128 * 1024;
+const hookAdapters = new Map([
+  ['codex', { adapt: adaptCodexHook, displayName: codexDisplayName, capabilities: codexHookCapabilities }],
+  ['claude-code', { adapt: adaptClaudeHook, displayName: claudeDisplayName, capabilities: claudeHookCapabilities }],
+]);
+const capabilities = [...hookAdapters.values()].map(adapter => adapter.capabilities);
+const desktopCapabilities = [...hookAdapters.values()].map(adapter => ({ ...adapter.capabilities, displayName: adapter.displayName }));
 const deliveryIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
 function isForwardedAt(value) {
@@ -26,6 +33,8 @@ function withStatusText(session) {
     statusText = session.attention === 'approval' ? '승인 대기' : '입력 대기';
   } else if (session.attention === 'approval') {
     statusText = '승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인';
+  } else if (session.attention === 'input') {
+    statusText = '입력 요청 발생 · 현재 대기 여부와 해소 여부 미확인';
   } else if (session.attention === 'review') {
     statusText = '응답 종료 신호 · 현재 진행 여부 미확인';
   } else if (session.execution === 'working') {
@@ -58,7 +67,7 @@ function createNotificationFeed() {
       if (!clients.size || !notificationType(event.kind)) return;
       const line = JSON.stringify({
         runId, evidence: event.evidence, sequence: event.sequence, kind: event.kind,
-        toolId: event.toolId, displayName: codexDisplayName, sessionNamespace, nativeSessionId: event.nativeSessionId,
+        toolId: event.toolId, displayName: hookAdapters.get(event.toolId).displayName, sessionNamespace, nativeSessionId: event.nativeSessionId,
         projectName: projectPath ? win32.basename(projectPath).slice(0, 128) : undefined, waiting,
         nativeRequestId: event.nativeRequestId, nativeTurnId: event.nativeTurnId, toolName: event.toolName,
         requestSequence: event.nativeRequestId ? requestSequence : undefined,
@@ -98,9 +107,8 @@ async function collect(request, response, { token, evidence, projectReference, s
       return;
     }
     const listing = summary ? store.listSessions() : { sessions: store.snapshot({ desktop }) };
-    const capability = desktop || summary ? { ...codexHookCapabilities, displayName: codexDisplayName } : codexHookCapabilities;
     response.end(JSON.stringify({ ...listing, evidence, runId: desktop || summary ? notificationFeed.runId : undefined,
-      capabilities: [capability], sessions: listing.sessions.map(withStatusText) }));
+      capabilities: desktop || summary ? desktopCapabilities : capabilities, sessions: listing.sessions.map(withStatusText) }));
     return;
   }
   if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') return finish(415);
@@ -120,12 +128,13 @@ async function collect(request, response, { token, evidence, projectReference, s
   } catch {
     return finish(400);
   }
-  if (envelope?.toolId !== 'codex' || envelope.channel !== 'hook') return finish(422);
+  const adapter = hookAdapters.get(envelope?.toolId);
+  if (!adapter || envelope.channel !== 'hook') return finish(422);
   if ('deliveryId' in envelope &&
       (typeof envelope.deliveryId !== 'string' || !deliveryIdPattern.test(envelope.deliveryId))) return finish(422);
   if ('forwardedAt' in envelope && !isForwardedAt(envelope.forwardedAt)) return finish(422);
   let projectPath;
-  const observation = adaptHook(envelope.payload, (cwd) => {
+  const observation = adapter.adapt(envelope.payload, (cwd) => {
     if (win32.isAbsolute(cwd)) projectPath = cwd;
     return projectReference(cwd);
   });

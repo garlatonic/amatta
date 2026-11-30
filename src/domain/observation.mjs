@@ -4,7 +4,7 @@
  * carries no completion or success verdict.
  *
  * @typedef {'session-start'|'session-end'|'prompt-submit'|'tool-start'|'tool-finish'|
- *   'stop-signal'|'interrupt'|'approval-signal'|'approval-request'|'input-request'|
+ *   'stop-signal'|'interrupt'|'approval-signal'|'approval-request'|'input-signal'|'input-request'|
  *   'request-resolved'} ObservationKind
  *
  * @typedef {object} Observation

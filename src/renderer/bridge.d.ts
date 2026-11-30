@@ -1,9 +1,11 @@
-import type { DesktopState, NotificationSettings, OpenSession, SessionIdentity, WidgetAppearance, WidgetState } from './types';
+import type { DesktopState, NotificationSettings, OpenSession, Session, SessionIdentity, WidgetAppearance, WidgetState } from './types';
 
 declare global {
   interface Window {
     readonly amatta: {
+      onDashboardVisibility(listener: (visible: boolean) => void): () => void;
       readState(): Promise<DesktopState>;
+      readSessionDetail(identity: SessionIdentity, runId: string | null): Promise<Session | null>;
       readSettings(): Promise<NotificationSettings>;
       writeSettings(settings: Partial<NotificationSettings>): Promise<NotificationSettings>;
       readWidgetAppearance(): Promise<WidgetAppearance>;

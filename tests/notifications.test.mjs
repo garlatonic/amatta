@@ -52,6 +52,18 @@ test('같은 원천 승인 요청의 대기 확인은 알림을 반복하지 않
   }
 });
 
+test('알림 중복 기록의 보관 경계를 지난 요청은 재알림하지 않고 새 요청은 알린다', () => {
+  const decide = createNotificationPolicy();
+  for (let sequence = 1; sequence <= 1025; sequence++) {
+    assert.ok(decide({ ...example, sequence, nativeRequestId: 'R' + sequence, requestSequence: sequence }, enabled));
+  }
+  const confirm = { ...example, kind: 'approval-request', waiting: 'confirmed' };
+  assert.equal(decide({ ...confirm, nativeRequestId: 'R1', sequence: 1026, requestSequence: 1 }, enabled), null);
+  assert.equal(decide({ ...confirm, nativeRequestId: 'R1', sequence: 1027 }, enabled), null);
+  assert.ok(decide({ ...confirm, nativeRequestId: 'new', sequence: 1028, requestSequence: 1028 }, enabled));
+  assert.ok(decide({ ...example, runId: 'next-run', nativeRequestId: 'R1', sequence: 1 }, enabled));
+});
+
 test('구버전 수집기와 연결하면 알림 미지원 상태를 반환한다', { timeout: 5000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'Amatta old collector '));
   const file = join(directory, 'connection.json');

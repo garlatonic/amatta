@@ -1,4 +1,4 @@
-import type { Capability, Observation, Session, SessionIdentity } from '../types';
+import type { Capability, Observation, SessionIdentity, SessionSummary } from '../types';
 
 export function sessionKey(session: SessionIdentity) {
   return JSON.stringify([session.toolId, session.sessionNamespace, session.nativeSessionId]);
@@ -8,7 +8,7 @@ export function shortId(id: string) {
   return id.length > 16 ? id.slice(0, 7) + '…' + id.slice(-5) : id;
 }
 
-export function projectName(session: Session) {
+export function projectName(session: SessionSummary) {
   const path = session.projectPath;
   if (path) {
     const segments = path.split(/[/\\]+/).filter(Boolean);
@@ -17,7 +17,7 @@ export function projectName(session: Session) {
   return session.projectRef ? '프로젝트 ' + shortId(session.projectRef) : '프로젝트 미확인';
 }
 
-export function toolName(session: Session, capabilities: Capability[]) {
+export function toolName(session: SessionSummary, capabilities: Capability[]) {
   return capabilities.find(cap => cap.toolId === session.toolId && session.channels.includes(cap.channel))
     ?.displayName ?? session.toolId;
 }
@@ -54,11 +54,11 @@ export const freshnessNames: Record<string, string> = {
   unverified: '상태 근거 미확인', recent: '최근 관측', stale: '오래된 관측',
 };
 
-export function needsAttention(session: Session) {
+export function needsAttention(session: SessionSummary) {
   return session.attention !== 'none';
 }
 
-export function recentTime(session: Session) {
+export function recentTime(session: SessionSummary) {
   return Date.parse(session.lastReceivedAt ?? session.lastObservedAt ?? '') || 0;
 }
 

@@ -4,9 +4,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createNotificationPolicy } from '../domain/notification-policy.mjs';
 import { createDesktopCollector } from './desktop-collector.mjs';
 import { copyCharacterPrompt, createNativeControls, createSessionNavigation, isSessionIdentity, widgetBounds, widgetSnapshot } from './desktop-native.mjs';
-import { readDesktopState, readProjectPath, watchNotificationEvents } from './desktop-state.mjs';
+import { readDesktopState, readProjectPath, readSessionDetail, watchNotificationEvents } from './desktop-state.mjs';
 import { createSettingsStore } from './desktop-settings.mjs';
-import { applyWidgetReceipts, createWidgetReminders, widgetWithReminder } from './widget-reminders.mjs';
+import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from './widget-reminders.mjs';
 import { toastActivatorCLSID, updateToastShortcut, windowsAppId } from './windows-identity.mjs';
 
 const pageFile = fileURLToPath(new URL('../../dist/index.html', import.meta.url));
@@ -89,7 +89,7 @@ async function start() {
     const captured = reminders.receipts();
     snapshotInFlight = readDesktopState(connectionFile).then(state => {
       const previousReminder = reminders.active();
-      const desktop = applyWidgetReceipts(state, captured, reminders);
+      pruneWidgetReminders(state, captured, reminders);
       const next = widgetSnapshot(state);
       if (!quitting && (JSON.stringify(next) !== JSON.stringify(summary) ||
           JSON.stringify(previousReminder) !== JSON.stringify(reminders.active()))) {
@@ -97,7 +97,7 @@ async function start() {
         updateTray();
         publishWidget();
       }
-      return desktop;
+      return state;
     }).finally(() => { snapshotInFlight = null; });
     return snapshotInFlight;
   }
@@ -166,6 +166,10 @@ async function start() {
   });
   updateTray();
   const dashboard = createWindow(dashboardPage, { width: 1280, height: 840, minWidth: 800, minHeight: 600 }, 'desktop.cjs');
+  const dashboardVisible = () => dashboard.isVisible() && !dashboard.isMinimized();
+  const sendVisibility = () => send(dashboardPage, 'amatta:dashboard-visibility', dashboardVisible());
+  for (const event of ['show', 'hide', 'minimize', 'restore']) dashboard.on(event, sendVisibility);
+  dashboard.webContents.on('did-finish-load', sendVisibility);
   // Windows can skip before-quit during logoff or shutdown. A confirmed
   // session-end permits best-effort cleanup without delaying the OS shutdown.
   dashboard.once('session-end', shutdown);
@@ -195,6 +199,8 @@ async function start() {
   handle(dashboardPage, 'amatta:read-state', 0, async () => ({
     ...await refresh(), notificationFeed: feedStatus,
   }));
+  handle(dashboardPage, 'amatta:read-session-detail', 2, (identity, runId) =>
+    dashboardVisible() ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null);
   handle(dashboardPage, 'amatta:read-settings', 0, async () => {
     if (!preferences) {
       const value = await settings.read();
@@ -217,7 +223,7 @@ async function start() {
   handle(dashboardPage, 'amatta:take-open-session', 0, navigation.take);
   handle(dashboardPage, 'amatta:ack-open-session', 1, navigation.acknowledge);
   handle(dashboardPage, 'amatta:ack-widget-reminder', 2, (identity, ids) => {
-    if (!dashboard.isVisible() || dashboard.isMinimized() || !dashboard.isFocused() ||
+    if (!dashboardVisible() || !dashboard.isFocused() ||
         !reminders.acknowledge(identity, ids)) return false;
     publishWidget();
     return true;

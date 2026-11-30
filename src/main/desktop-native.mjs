@@ -2,13 +2,7 @@ export function sessionIdentity({ toolId, sessionNamespace, nativeSessionId }) {
   return { toolId, sessionNamespace, nativeSessionId };
 }
 
-export function isSessionIdentity(value) {
-  const keys = ['toolId', 'sessionNamespace', 'nativeSessionId'];
-  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).length === keys.length &&
-    keys.every(key => Object.hasOwn(value, key) && typeof value[key] === 'string' &&
-      value[key].length > 0 && value[key].length <= 256);
-}
+export { isSessionIdentity } from '../domain/observation.mjs';
 
 export function copyCharacterPrompt(prompt, writeText) {
   if (typeof prompt !== 'string' || prompt.length > 4096 || !prompt.trim() || prompt.includes('\0')) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyWidgetReceipts, createWidgetReminders, widgetWithReminder } from '../src/main/widget-reminders.mjs';
+import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from '../src/main/widget-reminders.mjs';
 
 const a = { toolId: 'codex', sessionNamespace: 'hook', nativeSessionId: 'same' };
 const b = { ...a, sessionNamespace: 'other' };
@@ -69,7 +69,7 @@ test('알림 유형과 일시 정지를 적용하고 수집기 실행이 바뀌�
   assert.equal(reminders.clear(), false);
 });
 
-test('올바른 세션에서 해당 순번까지 받은 스냅샷만 읽음 처리가 가능한 번호를 받는다', () => {
+test('목록 조회는 사라진 세션이나 교체된 수집기의 알림만 정리한다', () => {
   const reminders = createWidgetReminders();
   reminders.record(notice(a, 'approval', 5), 'source');
   const captured = reminders.receipts();
@@ -77,25 +77,17 @@ test('올바른 세션에서 해당 순번까지 받은 스냅샷만 읽음 처�
     connection: 'connected', runId: 'source',
     sessions: [{ ...b, lastObservation: { sequence: 6 } }, { ...a, lastObservation: { sequence: 4 } }],
   };
-  assert.deepEqual(applyWidgetReceipts(snapshot, captured, reminders), snapshot);
-  const session = snapshot.sessions[1];
-  for (const known of [
-    { ...session, lastObservation: { sequence: 5 } },
-    { ...session, recentActivity: [{ sequence: 6 }] },
-  ]) {
-    const oldCollector = { connection: 'connected', sessions: [known] };
-    const result = applyWidgetReceipts(oldCollector, captured, reminders);
-    assert.deepEqual(result.sessions, [{ ...known, widgetReminderIds: [captured[0].id] }]);
-    assert.equal(known.widgetReminderIds, undefined);
-  }
+  pruneWidgetReminders(snapshot, captured, reminders);
+  assert.deepEqual(reminders.receipts(), captured);
+  assert.equal(snapshot.sessions[1].widgetReminderIds, undefined);
   const unavailable = { connection: 'unavailable', sessions: [] };
-  assert.equal(applyWidgetReceipts(unavailable, captured, reminders), unavailable);
+  pruneWidgetReminders(unavailable, captured, reminders);
   assert.equal(reminders.active().reaction, 'request');
   reminders.record(notice(a, 'stop', 6), 'source');
-  applyWidgetReceipts({ ...snapshot, sessions: [] }, captured, reminders);
+  pruneWidgetReminders({ ...snapshot, sessions: [] }, captured, reminders);
   assert.equal(reminders.active().reaction, 'stop');
   const restarted = { ...snapshot, runId: 'different' };
-  assert.deepEqual(applyWidgetReceipts(restarted, reminders.receipts(), reminders), restarted);
+  pruneWidgetReminders(restarted, reminders.receipts(), reminders);
   assert.equal(reminders.active(), null);
 });
 
@@ -106,11 +98,22 @@ test('한 세션의 같은 유형이 누적돼도 종류별 최신 토큰만 유
     reminders.record(notice(a, 'approval', sequence), 'run');
     assert.equal(reminders.receipts().length, 2);
   }
-  reminders.record(notice(a, 'input', 1001), 'run');
   const captured = reminders.receipts();
-  const state = { connection: 'connected', sessions: [{ ...a, lastObservation: { sequence: 1000 } }] };
-  const [session] = applyWidgetReceipts(state, captured, reminders).sessions;
-  assert.deepEqual(session.widgetReminderIds, captured.slice(0, 2).map(item => item.id));
-  assert.ok(reminders.acknowledge(a, session.widgetReminderIds));
+  reminders.record(notice(a, 'input', 1001), 'run');
+  assert.ok(reminders.acknowledge(a, captured.map(item => item.id)));
   assert.deepEqual(reminders.receipts().map(item => item.sequence), [1001]);
+});
+
+test('목록 조회가 중단돼도 위젯은 최근 알림을 받은 128개 세션까지만 보관한다', () => {
+  const reminders = createWidgetReminders();
+  for (let i = 1; i <= 128; i++) {
+    reminders.record(notice({ ...a, nativeSessionId: String(i) }, 'stop', i), 'run');
+  }
+  const first = { ...a, nativeSessionId: '1' };
+  reminders.record(notice(first, 'approval', 129), 'run');
+  reminders.record(notice({ ...a, nativeSessionId: '129' }, 'stop', 130), 'run');
+  const tracked = new Set(reminders.receipts().map(receipt => receipt.identity.nativeSessionId));
+  assert.equal(tracked.size, 128);
+  assert.ok(tracked.has('1') && !tracked.has('2'));
+  assert.deepEqual(reminders.active().identity, first);
 });

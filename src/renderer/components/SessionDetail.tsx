@@ -146,7 +146,12 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
       <h2 id="requests-heading" className="flex items-center gap-2 text-base font-semibold">요청 기록
         <span className="text-sm font-normal tabular-nums text-muted-foreground">{requests.length}</span>
       </h2>
-      {requests.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">관측된 요청이 없습니다.</p> :
+      {session.requestTrackingLimited && <Alert role="note" className="mt-3">
+        <Info aria-hidden="true" /><AlertTitle>일부 요청 추적 제한</AlertTitle>
+        <AlertDescription>보관 한도에 도달해 일부 요청의 현재 대기·해소 여부는 미확인입니다.</AlertDescription>
+      </Alert>}
+      {requests.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">
+        {session.historyTruncated || session.requestTrackingLimited ? '보관된 요청 기록이 없습니다.' : '관측된 요청이 없습니다.'}</p> :
         <ul className="mt-2 divide-y divide-border">{requests.map(request => <li key={request.sequence} className="py-2.5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <strong className="text-sm font-medium">{request.type === 'approval' ? '승인 요청' : '입력 요청'}</strong>
@@ -165,7 +170,9 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
 
     <Separator className="my-6" />
     <section aria-labelledby="activity-heading">
-      <h2 id="activity-heading" className="text-base font-semibold">{session.recentActivity ? '최근 활동' : '턴별 마지막 관측'}</h2>
+      <h2 id="activity-heading" className="flex items-center gap-2 text-base font-semibold">{session.recentActivity ? '최근 활동' : '턴별 마지막 관측'}
+        {session.historyTruncated && <Badge variant="outline" className="font-normal">최근 기록만 표시</Badge>}
+      </h2>
       {activity.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">관측된 활동이 없습니다.</p> :
         <ol className="mt-4">{activity.map(item => <li key={item.sequence}
           className="relative pl-5 pb-4 before:absolute before:top-2 before:bottom-0 before:left-[3px] before:w-px before:bg-border last:pb-0 last:before:hidden">

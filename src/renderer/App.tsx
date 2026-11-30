@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Activity, Bell, BellOff, ChevronRight, CircleAlert, Clock3, Folder, Layers2, ListFilter, LoaderCircle,
   PanelLeftClose, PanelLeftOpen, RefreshCw, Settings2, Terminal, Unplug, type LucideIcon,
@@ -9,7 +9,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import type { Capability, DesktopState, NotificationSettings, OpenSession, Session } from './types';
+import type { Capability, DesktopState, NotificationSettings, OpenSession, SessionIdentity, SessionSummary } from './types';
 import { eventSummary, freshnessNames, needsAttention, projectName, recentTime, sessionKey, shortId, timeText, toolName } from './components/display';
 import SessionDetail from './components/SessionDetail';
 import Settings from './components/Settings';
@@ -21,10 +21,31 @@ const filters: { id: Filter; label: string }[] = [
   { id: 'working', label: '작업 중' }, { id: 'ended', label: '종료' },
 ];
 
-function useCollector() {
-  const [state, setState] = useState<DesktopState | null>(null);
+let nativeWindowVisible = false;
+function subscribeVisibility(listener: () => void) {
+  const unsubscribe = window.amatta.onDashboardVisibility(visible => {
+    nativeWindowVisible = visible;
+    listener();
+  });
+  document.addEventListener('visibilitychange', listener);
+  return () => {
+    unsubscribe();
+    document.removeEventListener('visibilitychange', listener);
+  };
+}
+const documentVisible = () => nativeWindowVisible && document.visibilityState === 'visible';
+const readSummary = () => window.amatta.readState();
+const disconnected: DesktopState = {
+  connection: 'unavailable', evidence: null, sessions: [], capabilities: [],
+  message: '데스크톱 연결을 확인한 뒤 다시 시도하세요.',
+};
+
+function usePoll<T>(read: () => Promise<T>, enabled: boolean) {
+  const [value, setValue] = useState<T>();
+  const [failed, setFailed] = useState(false);
   const retry = useRef<() => void>(() => {});
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let pending = false;
     let timer: number | undefined;
@@ -33,13 +54,16 @@ function useCollector() {
       pending = true;
       window.clearTimeout(timer);
       try {
-        const next = await window.amatta.readState();
-        if (active) setState(next);
+        const next = await read();
+        if (active) {
+          setValue(next);
+          setFailed(false);
+        }
       } catch {
-        if (active) setState({
-          connection: 'unavailable', evidence: null, sessions: [], capabilities: [],
-          message: '데스크톱 연결을 확인한 뒤 다시 시도하세요.',
-        });
+        if (active) {
+          setValue(undefined);
+          setFailed(true);
+        }
       } finally {
         pending = false;
         if (active) timer = window.setTimeout(poll, 1500);
@@ -48,8 +72,8 @@ function useCollector() {
     retry.current = poll;
     void poll();
     return () => { active = false; window.clearTimeout(timer); };
-  }, []);
-  return { state, retry: () => retry.current() };
+  }, [read, enabled]);
+  return { value, failed, retry: () => retry.current() };
 }
 
 function SummaryIndicator({ icon: Icon, label, description, value, highlighted }: {
@@ -73,14 +97,15 @@ function Summary({ state, settings }: { state: DesktopState | null; settings: No
   const sessions = state?.connection === 'connected' ? state.sessions : null;
   const observed = sessions?.filter(session => session.execution !== 'ended').length;
   const attention = sessions?.filter(needsAttention).length;
+  const partial = state?.connection === 'connected' && state.sessionTrackingLimited;
   const paused = settings?.paused;
   return <section className="shell-summary text-xs" aria-label="관측 요약">
     <SummaryIndicator icon={Layers2} value={observed ?? '—'}
       label={'관측 중인 세션 ' + (observed === undefined ? '미확인' : observed + '개')}
-      description="세션 종료가 관측된 항목은 집계에서 제외합니다." />
+      description={partial ? '보관 중인 세션에서 집계한 수입니다. 일부 세션은 보관 한도로 제외됐습니다.' : '세션 종료가 관측된 항목은 집계에서 제외합니다.'} />
     <SummaryIndicator icon={CircleAlert} value={attention ?? '—'} highlighted={Boolean(attention)}
       label={'확인 필요 ' + (attention === undefined ? '미확인' : attention + '개')}
-      description="요청이나 응답 종료 신호를 확인할 세션 수입니다." />
+      description={partial ? '보관 중인 세션 가운데 요청이나 응답 종료 신호를 확인할 세션 수입니다.' : '요청이나 응답 종료 신호를 확인할 세션 수입니다.'} />
     <Separator orientation="vertical" className="summary-divider" />
     <SummaryIndicator icon={paused ? BellOff : Bell} value={paused === undefined ? '?' : undefined}
       label={'알림 일시 정지 ' + (paused === undefined ? '미확인' : paused ? '켬' : '꺼짐')}
@@ -98,11 +123,11 @@ function ConnectionStatus({ state }: { state: DesktopState | null }) {
 }
 
 function SessionRow({ session, capabilities, selected, onSelect }: {
-  session: Session; capabilities: Capability[]; selected: boolean; onSelect: () => void;
+  session: SessionSummary; capabilities: Capability[]; selected: boolean; onSelect: () => void;
 }) {
   const badge = session.statusText.split(' · ')[0];
   const tone = needsAttention(session) ? 'attention' : session.execution === 'working' ? 'working' : 'neutral';
-  const latest = session.recentActivity?.[0] ?? session.lastObservation;
+  const latest = session.latestActivity ?? session.lastObservation;
   const activity = (latest?.agentId ? '하위 작업 · ' : '') + (latest?.disposition === 'historical' ? '이력 · ' : '') + eventSummary(latest);
   // Keep extra detail next to the badge when the event already supplies its label.
   const activityDetail = badge === activity || badge === activity + ' 관측' ? ''
@@ -145,8 +170,27 @@ function EmptyState({ title, text, icon: Icon, action, onAction }: {
   </Empty>;
 }
 
+function SelectedSession({ identity, runId, capabilities, showAll }: {
+  identity: SessionIdentity; runId: string | null; capabilities: Capability[]; showAll: () => void;
+}) {
+  const { toolId, sessionNamespace, nativeSessionId } = identity;
+  const readDetail = useCallback(() => window.amatta.readSessionDetail({ toolId, sessionNamespace, nativeSessionId }, runId),
+    [toolId, sessionNamespace, nativeSessionId, runId]);
+  const { value, failed, retry } = usePoll(readDetail, true);
+  if (failed) return <EmptyState icon={Unplug} title="세션 상세를 읽을 수 없습니다" text="선택한 세션의 기록을 다시 조회하세요."
+    action="다시 읽기" onAction={retry} />;
+  if (value === undefined) return <div role="status" className="text-sm text-muted-foreground">세션 상세를 읽는 중입니다.</div>;
+  if (!value || sessionKey(value) !== sessionKey(identity)) {
+    return <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없습니다"
+      text="현재 수집기의 보관 목록에서 이 세션을 확인할 수 없습니다." action="전체 보기" onAction={showAll} />;
+  }
+  return <SessionDetail session={value} capabilities={capabilities} />;
+}
+
 export default function App() {
-  const { state, retry } = useCollector();
+  const windowVisible = useSyncExternalStore(subscribeVisibility, documentVisible);
+  const summary = usePoll(readSummary, windowVisible);
+  const state = summary.failed ? disconnected : summary.value ?? null;
   const [page, setPage] = useState<'sessions' | 'settings'>('sessions');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [filter, setFilter] = useState<Filter>('all');
@@ -210,11 +254,12 @@ export default function App() {
     return session.execution === filter;
   }).sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a))
     || recentTime(b) - recentTime(a) || sessionKey(a).localeCompare(sessionKey(b)));
-  const selected = visible.find(session => sessionKey(session) === selectedKey) ?? (requested ? undefined : visible[0]);
+  const missingSelection = connected && selectedKey !== null && !sessions.some(session => sessionKey(session) === selectedKey);
+  const selected = visible.find(session => sessionKey(session) === selectedKey) ?? (requested || missingSelection ? undefined : visible[0]);
   const displayedKey = selected ? sessionKey(selected) : null;
   useEffect(() => { if (displayedKey) setSelectedKey(displayedKey); }, [displayedKey]);
 
-  function chooseSession(session: Session) {
+  function chooseSession(session: SessionSummary) {
     setRequested(null);
     setSelectedKey(sessionKey(session));
     setPage('sessions');
@@ -223,9 +268,15 @@ export default function App() {
     const next = filters.find(option => option.id === value);
     if (next) {
       setRequested(null);
+      if (missingSelection) setSelectedKey(null);
       setFilter(next.id);
       setPage('sessions');
     }
+  }
+  function showAll() {
+    setRequested(null);
+    setSelectedKey(null);
+    setFilter('all');
   }
   function toggleSidebar() {
     setSidebarOpen(!sidebarOpen);
@@ -247,7 +298,11 @@ export default function App() {
         {sidebarOpen && sidebarToggle}
       </header>
       <div className="sidebar-navigation">
-        <Button type="button" variant="ghost" className="shell-navigation-item" onClick={() => { setRequested(null); setPage('sessions'); }}
+        <Button type="button" variant="ghost" className="shell-navigation-item" onClick={() => {
+          setRequested(null);
+          if (missingSelection) setSelectedKey(null);
+          setPage('sessions');
+        }}
           aria-current={page === 'sessions' ? 'page' : undefined}>
           <Layers2 size={17} aria-hidden="true" /><span>세션</span>
         </Button>
@@ -262,6 +317,7 @@ export default function App() {
           {filters.map(option => <ToggleGroupItem key={option.id} value={option.id} data-filter={option.id}>{option.label}</ToggleGroupItem>)}
         </ToggleGroup>}
         <div className="sidebar-scroll">
+          {connected && state.sessionTrackingLimited && <p role="status" className="sidebar-notice text-xs">세션 보관 한도로 일부 세션이 목록에서 제외됐습니다.</p>}
           {visible.length > 0 && state ? <ul className="sidebar-rows">
             {visible.map(session => <SessionRow key={sessionKey(session)} session={session} capabilities={state.capabilities}
               selected={page === 'sessions' && selected === session} onSelect={() => chooseSession(session)} />)}
@@ -292,14 +348,15 @@ export default function App() {
           {page === 'settings' ? <Settings state={state} settings={settings} busy={settingsBusy} error={settingsError}
             onRetry={() => void updateSettings()} onChange={value => void updateSettings(value)} /> :
             !state ? <EmptyState icon={LoaderCircle} title="수집기를 확인하고 있습니다" text="로컬 수집기의 응답을 기다리는 중입니다." /> :
-            !connected ? <EmptyState icon={Unplug} title="수집기에 연결할 수 없습니다" text={state.message} action="다시 연결" onAction={retry} /> :
-            requested && !selected ? <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없습니다" text="현재 수집기의 목록에서 이 세션을 확인할 수 없습니다."
-              action="전체 보기" onAction={() => setRequested(null)} /> :
+            !connected ? <EmptyState icon={Unplug} title="수집기에 연결할 수 없습니다" text={state.message} action="다시 연결" onAction={summary.retry} /> :
+            (requested || missingSelection) && !selected ? <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없습니다" text="현재 수집기의 보관 목록에서 이 세션을 확인할 수 없습니다."
+              action="전체 보기" onAction={showAll} /> :
             sessions.length === 0 ? <EmptyState icon={Terminal} title="연결된 세션이 없습니다" text="터미널에서 Hook이 설정된 Codex 세션을 시작하세요."
               action="연동 설정 확인" onAction={() => setPage('settings')} /> :
             !selected ? <EmptyState icon={ListFilter} title="필터에 맞는 세션이 없습니다" text="전체 목록에서 다른 세션을 확인할 수 있습니다."
               action="전체 보기" onAction={() => setFilter('all')} /> :
-            <SessionDetail session={selected} capabilities={state.capabilities} />}
+            windowVisible && <SelectedSession key={state.runId ?? 'legacy'} identity={selected} runId={state.runId ?? null}
+              capabilities={state.capabilities} showAll={showAll} />}
         </div>
       </div>
     </main>

@@ -5,8 +5,8 @@ import { chromium } from 'playwright-core';
 import { createNotificationPolicy } from '../src/domain/notification-policy.mjs';
 import { copyCharacterPrompt, createSessionNavigation, isSessionIdentity, widgetBounds, widgetSnapshot } from '../src/main/desktop-native.mjs';
 import { createSettingsStore } from '../src/main/desktop-settings.mjs';
-import { readDesktopState, readProjectPath, watchNotificationEvents } from '../src/main/desktop-state.mjs';
-import { applyWidgetReceipts, createWidgetReminders, widgetWithReminder } from '../src/main/widget-reminders.mjs';
+import { readDesktopState, readProjectPath, readSessionDetail, watchNotificationEvents } from '../src/main/desktop-state.mjs';
+import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from '../src/main/widget-reminders.mjs';
 
 function installedWindowsBrowser() {
   if (process.platform !== 'win32') throw new Error('브라우저 렌더러 검증에는 Windows가 필요합니다.');
@@ -96,6 +96,11 @@ export async function launchRenderer(connectionFile, profile, root) {
     let feed = 'unavailable';
     const decide = createNotificationPolicy();
     const reminders = createWidgetReminders();
+    let dashboardVisible = true;
+    async function setDashboardVisible(visible) {
+      dashboardVisible = visible;
+      await send(page, dashboardUrl, 'amatta:dashboard-visibility', visible);
+    }
     function resizeWidget() {
       const { width, height } = widgetBounds({ x: 0, y: 0, width: 1280, height: 840 }, appearance.mode);
       return widget.setViewportSize({ width, height });
@@ -113,14 +118,14 @@ export async function launchRenderer(connectionFile, profile, root) {
       const captured = reminders.receipts();
       inFlight = readDesktopState(connectionFile).then(async state => {
         const previousReminder = reminders.active();
-        const desktop = applyWidgetReceipts(state, captured, reminders);
+        pruneWidgetReminders(state, captured, reminders);
         const next = widgetSnapshot(state);
         if (!closing && (JSON.stringify(next) !== JSON.stringify(summary) ||
             JSON.stringify(previousReminder) !== JSON.stringify(reminders.active()))) {
           summary = next;
           await publishWidget();
         }
-        return desktop;
+        return state;
       }).finally(() => { inFlight = undefined; });
       return inFlight;
     }
@@ -131,6 +136,8 @@ export async function launchRenderer(connectionFile, profile, root) {
     }
     await installPreload(page, dashboardUrl, join(root, 'src/preload/desktop.cjs'), {
       'amatta:read-state': async () => ({ ...await refresh(), notificationFeed: feed }),
+      'amatta:read-session-detail': (identity, runId) =>
+        dashboardVisible ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null,
       'amatta:read-settings': settings.read,
       'amatta:write-settings': async changes => {
         const next = await settings.write(changes);
@@ -157,7 +164,7 @@ export async function launchRenderer(connectionFile, profile, root) {
       'amatta:ack-open-session': navigation.acknowledge,
       'amatta:ack-widget-reminder': async (identity, ids) => {
         const inFront = await page.evaluate(() => document.visibilityState === 'visible' && document.hasFocus());
-        if (!inFront || !reminders.acknowledge(identity, ids)) return false;
+        if (!dashboardVisible || !inFront || !reminders.acknowledge(identity, ids)) return false;
         await publishWidget();
         return true;
       },
@@ -172,11 +179,13 @@ export async function launchRenderer(connectionFile, profile, root) {
             item.nativeSessionId === identity.nativeSessionId)) return false;
           await send(page, dashboardUrl, 'amatta:open-session', navigation.open(identity));
         }
+        await setDashboardVisible(true);
         await page.bringToFront();
         return true;
       },
     });
     await Promise.all([page.goto(dashboardUrl), widget.goto(widgetUrl)]);
+    await setDashboardVisible(true);
     stopWatching = watchNotificationEvents(connectionFile, event => {
       const notice = decide(event, preferences);
       if (notice && appearance.mode === 'character' && !closing && reminders.record(notice, event.runId)) {
@@ -190,7 +199,7 @@ export async function launchRenderer(connectionFile, profile, root) {
       page, widget,
       resize: (width, height) => page.setViewportSize({ width, height }),
       captureClipboard: () => () => writes.slice(),
-      closeWindow: close, close,
+      closeWindow: () => setDashboardVisible(false), close,
     };
   } catch (error) {
     await close();

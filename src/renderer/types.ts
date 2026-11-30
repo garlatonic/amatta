@@ -39,11 +39,7 @@ export interface SessionRequest {
   waitingObservedAt?: string;
 }
 
-export interface Session extends ScopeState {
-  widgetReminderIds?: number[];
-  toolId: string;
-  sessionNamespace: string;
-  nativeSessionId: string;
+export interface SessionSummary extends SessionIdentity, ScopeState {
   channels: string[];
   currentTurnId: string | null;
   statusText: string;
@@ -53,6 +49,14 @@ export interface Session extends ScopeState {
   lastObservation: Observation | null;
   projectRef?: string;
   projectPath?: string;
+  latestActivity?: Observation;
+  revision?: number;
+  historyTruncated?: boolean;
+  requestTrackingLimited?: boolean;
+}
+
+export interface Session extends SessionSummary {
+  widgetReminderIds?: number[];
   recentActivity?: (Observation & { disposition: 'applied' | 'historical' })[];
   turns: Turn[];
   unassigned: Turn[];
@@ -96,7 +100,8 @@ export interface WidgetState {
 }
 
 export type DesktopState = { notificationFeed?: 'connected' | 'unsupported' | 'unavailable' } & (
-  | { connection: 'connected'; evidence: 'live' | 'synthetic'; sessions: Session[]; capabilities: Capability[] }
+  | { connection: 'connected'; runId?: string; evidence: 'live' | 'synthetic'; sessions: SessionSummary[];
+      capabilities: Capability[]; sessionTrackingLimited?: boolean }
   | { connection: 'unavailable'; evidence: null; sessions: []; capabilities: []; message: string });
 
 export interface NotificationSettings {

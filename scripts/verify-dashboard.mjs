@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -132,6 +133,44 @@ async function sendHook(connectionFile, session, kind, fields = {}) {
   assert.equal(stdout + stderr, '');
 }
 
+async function verifyRetainedDetail(page, connectionFile, working) {
+  const sample = { id: 'retention-sample', path: 'C:/Work/Retention' };
+  const turn = 'retention-turn';
+  await sendHook(connectionFile, sample, 'UserPromptSubmit', { turn_id: turn });
+  const { port, token } = JSON.parse(await readFile(connectionFile, 'utf8'));
+  // Anonymous approvals are separate occurrences. The 129th exceeds the per-session limit.
+  const payload = {
+    session_id: sample.id, cwd: sample.path, turn_id: turn, hook_event_name: 'PermissionRequest', tool_name: 'Bash',
+  };
+  for (let index = 0; index < 129; index++) {
+    const response = await fetch('http://127.0.0.1:' + port + '/events', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ toolId: 'codex', channel: 'hook', deliveryId: randomUUID(), forwardedAt: new Date().toISOString(), payload }),
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(response.status, 204);
+  }
+  const summaries = await waitForBridgeState(() => page.evaluate(() => window.amatta.readState()),
+    state => state.sessions.some(session => session.nativeSessionId === sample.id && session.historyTruncated && session.requestTrackingLimited),
+    '보관 한도에 도달한 세션이 요약에 표시되어야 합니다.');
+  for (const session of summaries.sessions) {
+    for (const field of ['recentActivity', 'requests', 'turns', 'unassigned', 'widgetReminderIds']) {
+      assert.ok(!Object.hasOwn(session, field), '목록 응답에 상세 필드가 포함되었습니다: ' + field);
+    }
+  }
+
+  await page.locator('button[data-session-id="' + working.id + '"]').click();
+  const detail = page.locator('#session-detail');
+  await detail.getByText(working.id, { exact: true }).waitFor();
+  assert.equal(await detail.getByText('일부 요청 추적 제한', { exact: true }).count(), 0);
+  await page.locator('button[data-session-id="' + sample.id + '"]').click();
+  await detail.getByText(sample.id, { exact: true }).waitFor();
+  await detail.getByText('최근 기록만 표시', { exact: true }).waitFor();
+  await detail.getByText('일부 요청 추적 제한', { exact: true }).waitFor();
+  await detail.getByRole('heading', { name: '요청 기록 128' }).waitFor();
+  assert.equal(await detail.getByText(working.id, { exact: true }).count(), 0);
+}
+
 async function verifyMotionCycle(widget, reaction, duration) {
   const selector = '[data-reaction="' + reaction + '"] .widget-pet-sprite';
   // Wait for a second real iteration. A one-shot animation or one reset by each poll cannot pass.
@@ -162,7 +201,8 @@ async function verifyMotionCycle(widget, reaction, duration) {
 async function waitForBridgeState(read, matches, description) {
   const deadline = performance.now() + 10000;
   do {
-    if (matches(await read())) return;
+    const state = await read();
+    if (matches(state)) return state;
     await delay(80);
   } while (performance.now() < deadline);
   assert.fail(description);
@@ -200,34 +240,25 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await reaction('idle');
   await detail.getByText('응답 종료 신호 · 현재 진행 여부 미확인', { exact: true }).waitFor();
 
-  // The Edge test host presents both pages as foreground surfaces. Emulate the
-  // dashboard visibility transition there and use the actual hidden window in Electron.
-  if (rendererOnly) {
-    await page.evaluate(() => {
-      Object.defineProperties(document, {
-        hidden: { configurable: true, value: true }, visibilityState: { configurable: true, value: 'hidden' },
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-  } else {
-    await dashboard.closeWindow();
-  }
+  const selected = await page.evaluate(async id => {
+    const state = await window.amatta.readState();
+    const { toolId, sessionNamespace, nativeSessionId } = state.sessions.find(item => item.nativeSessionId === id);
+    return { identity: { toolId, sessionNamespace, nativeSessionId }, runId: state.runId };
+  }, working.id);
+  const readSelected = () => page.evaluate(({ identity, runId }) => window.amatta.readSessionDetail(identity, runId), selected);
+  assert.equal((await readSelected()).nativeSessionId, working.id);
+  await dashboard.closeWindow();
+  assert.equal(await readSelected(), null, '트레이에 숨긴 창은 실제 선택 세션의 상세를 조회할 수 없습니다.');
+  // Electron can suspend painting while hidden. The browser host stays active
+  // and can also assert that React released its detail poll.
+  if (rendererOnly) await detail.waitFor({ state: 'detached' });
   await widget.emulateMedia({ reducedMotion: 'reduce' });
   await sendHook(connection, working, 'PermissionRequest', { turn_id: 'turn-b', tool_name: 'Bash' });
-  await detail.getByText('승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인', { exact: true }).waitFor({ state: 'attached' });
   await target('request', working);
   await reaction('request');
   assert.equal(await pet.locator('.widget-pet-sprite').evaluate(sprite => sprite.getAnimations().length), 0);
-  if (rendererOnly) {
-    await page.evaluate(() => {
-      delete document.hidden;
-      delete document.visibilityState;
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await page.bringToFront();
-  } else {
-    await pet.click();
-  }
+  await pet.click();
+  await detail.getByText('승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인', { exact: true }).waitFor();
   await reaction('idle');
   assert.equal(await pet.locator('.widget-pet-sprite').evaluate(sprite => sprite.getAnimations().length), 0);
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
@@ -625,8 +656,8 @@ async function verify() {
         state => state.target?.nativeSessionId === working.id, '종료 신호를 보낸 세션이 위젯에 반영되어야 합니다.');
       await widget.getByRole('button').click();
       await detail.getByText(working.id, { exact: true }).waitFor();
-      await dashboard.close();
     }
+    await dashboard.close();
     dashboard = null;
     dashboard = await launch(connection, profile);
     page = dashboard.page;
@@ -646,6 +677,8 @@ async function verify() {
     await summaryIndicator(page, '알림 일시 정지 켬').waitFor();
     assert.equal(await page.getByRole('switch', { name: '응답 종료 신호', exact: true }).isChecked(), false);
     assert.equal(await page.getByRole('switch', { name: '알림 상세 요약', exact: true }).isChecked(), true);
+    stage = '세션별 요약·상세 분리와 보관 한도 표시';
+    await verifyRetainedDetail(page, connection, working);
     if (!rendererOnly) {
       stage = '전용 프로필에서 앱 자체 수집기 시작·종료와 두 번째 실행';
       await dashboard.close();
@@ -680,7 +713,7 @@ async function verify() {
       await dashboard.page.getByRole('switch', { name: '전체 알림 일시 정지', checked: true }).waitFor();
       assert.equal(await dashboard.widgetVisible(), false, '설정 재조회만으로 숨긴 위젯을 다시 표시하지 않습니다.');
     }
-    console.log(label + ' 통과 · 세션 3개, 연결 복구, 위젯·세션 이동, 캐릭터 생성·가져오기·복원, 기본·미열람 반복 모션, 세션별 열람·동작 줄이기, 설정 저장 및 재실행');
+    console.log(label + ' 통과 · 연결 복구, 위젯·세션 이동, 캐릭터 생성·가져오기·복원, 기본·미열람 반복 모션, 세션별 열람·동작 줄이기, 설정 저장 및 재실행, 단건 상세·보관 한도 표시');
   } catch (error) {
     console.error(label + ' 검증 실패 구간', stage);
     throw error;

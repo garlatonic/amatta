@@ -154,7 +154,11 @@ async function measureDesktop() {
     for (const session of state.sessions) {
       const expected = sent.filter(row => row.session === session.nativeSessionId);
       assert.equal(expected.length, 12);
-      assert.deepEqual(session.recentActivity.map(row => [row.nativeTurnId, row.sourceEvent]),
+      const detail = await dashboard.evaluate(({ identity, runId }) => window.amatta.readSessionDetail(identity, runId),
+        { identity: { toolId: session.toolId, sessionNamespace: session.sessionNamespace, nativeSessionId: session.nativeSessionId },
+          runId: state.runId });
+      assert.ok(!Object.hasOwn(session, 'recentActivity') && detail);
+      assert.deepEqual(detail.recentActivity.map(row => [row.nativeTurnId, row.sourceEvent]),
         expected.reverse().map(row => [row.turn, row.kind]));
     }
     const workEnd = await desktopSample(application);

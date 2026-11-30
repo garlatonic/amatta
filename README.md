@@ -110,6 +110,10 @@ $state.sessions | ConvertTo-Json -Depth 10
 
 `turns`에서 턴별 마지막 활동을, `requests`에서 개별 요청의 `waiting`과 `resolution`을 확인한다. 두 값의 `unknown`은 미확인을 뜻한다. `$state.capabilities`는 검증한 Codex 버전과 기능별 지원 범위를 제공한다. 수집기 창에 `q`와 Enter를 입력하면 종료된다. 다음 실행은 빈 상태에서 시작한다.
 
+수집기는 메모리에 최대 64개 세션을 보관한다. 세션마다 현재 턴과 과거 턴·하위 에이전트 등의 관측 범위 50개, 최근 활동 30건, 요청 128건을 유지한다. 대시보드와 위젯은 목록 요약을 읽고, 대시보드에 열린 세션만 상세 이력을 조회한다. 이전 버전의 독립 수집기를 사용 중이라면 업데이트한 수집기를 다시 시작해야 새 한도가 적용된다.
+
+상세의 **최근 기록만 표시**는 일부 과거 기록이 정리됐다는 뜻이다. **일부 요청 추적 제한**은 보관 한도 때문에 일부 요청의 대기·해소 여부를 확인할 수 없다는 뜻이다. 명시적 세션 종료를 관측하면 24시간 뒤 다음 수신이나 조회에서 해당 세션을 정리한다. 64개가 차면 종료된 세션을 먼저 정리하고, 모두 관측 중이면 기존 세션을 유지한 채 목록에 누락 안내를 표시한다. 등록할 수 없는 세션의 JSONL에는 `historical`과 `session: null`이 표시될 수 있다.
+
 ## 검증
 
 ```powershell
@@ -119,6 +123,7 @@ npm.cmd run verify:desktop
 npm.cmd run verify:desktop -- --renderer-only
 node ./scripts/verify-dashboard.mjs --packaged ./release/win-unpacked/Amatta.exe
 node ./scripts/codex/measure.mjs
+node --expose-gc ./scripts/codex/measure-retention.mjs
 ```
 
 단위 테스트는 상태 전이와 실수신 기록 재생, 수집기 수명, 알림 정책·트레이 동작을 검사한다. 루프백 검증은 합성 Hook을 실제 전달기와 HTTP 수집기에 보낸다. 화면 검증의 기본 모드는 임시 프로필로 Electron을 연다. `--renderer-only`는 Windows Edge 또는 Chrome에서 같은 화면 번들과 테스트용 연결을 사용한다. 모두 Codex 로그인이나 Hook 설정 없이 실행할 수 있다.

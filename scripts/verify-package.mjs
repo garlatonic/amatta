@@ -49,7 +49,7 @@ try {
     await writeFile(join(scratch, name), readPacked(name), { flag: 'wx' });
   }
   const { startCollector } = await import(pathToFileURL(join(scratch, 'src/main/collector.mjs')));
-  const { readDesktopState } = await import(pathToFileURL(join(scratch, 'src/main/desktop-state.mjs')));
+  const { readDesktopState, readSessionDetail } = await import(pathToFileURL(join(scratch, 'src/main/desktop-state.mjs')));
   collector = await startCollector(connection, { evidence: 'synthetic' });
   await mkdir(dirname(hooksFile));
   const original = Buffer.from('\uFEFF{\r\n  "hooks": { "Stop": [] }\r\n}\r\n');
@@ -66,7 +66,10 @@ try {
   assert.equal(state.sessions.length, 1);
   const [session] = state.sessions;
   assert.equal(session.nativeSessionId, 'package-test');
-  assert.equal(session.recentActivity[0].kind, 'stop-signal');
+  assert.ok(!Object.hasOwn(session, 'recentActivity'));
+  const identity = { toolId: session.toolId, sessionNamespace: session.sessionNamespace, nativeSessionId: session.nativeSessionId };
+  const detail = await readSessionDetail(connection, identity, state.runId);
+  assert.equal(detail.recentActivity[0].kind, 'stop-signal');
   assert.equal(session.waiting, 'unknown');
   assert.equal(session.execution, 'unknown');
   await run(process.execPath, [manager, 'uninstall', hooksFile], options);

@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { adaptHook, codexDisplayName, codexHookCapabilities } from '../adapters/codex/hook.mjs';
 import { createSessionStore } from '../domain/session-store.mjs';
+import { isSessionIdentity } from '../domain/observation.mjs';
 import { notificationType } from '../domain/notification-policy.mjs';
 
 const maxBodyBytes = 128 * 1024;
@@ -53,13 +54,14 @@ function createNotificationFeed() {
       response.once('close', () => clients.delete(response));
       response.on('error', () => response.destroy());
     },
-    publish(event, { sessionNamespace, projectPath, waiting }) {
+    publish(event, { sessionNamespace, projectPath, waiting, requestSequence }) {
       if (!clients.size || !notificationType(event.kind)) return;
       const line = JSON.stringify({
         runId, evidence: event.evidence, sequence: event.sequence, kind: event.kind,
         toolId: event.toolId, displayName: codexDisplayName, sessionNamespace, nativeSessionId: event.nativeSessionId,
         projectName: projectPath ? win32.basename(projectPath).slice(0, 128) : undefined, waiting,
         nativeRequestId: event.nativeRequestId, nativeTurnId: event.nativeTurnId, toolName: event.toolName,
+        requestSequence: event.nativeRequestId ? requestSequence : undefined,
       }) + '\n';
       for (const response of clients) {
         if (!response.write(line)) response.destroy();
@@ -77,16 +79,28 @@ async function collect(request, response, { token, evidence, projectReference, s
   response.setHeader('Connection', 'close');
   const finish = (status) => response.writeHead(status).end();
   const desktop = request.url === '/desktop-state';
-  const readState = request.method === 'GET' && (request.url === '/state' || desktop);
+  const summary = request.url === '/desktop-summary';
+  const detail = request.url === '/desktop-session' || request.url.startsWith('/desktop-session?');
+  const readState = request.method === 'GET' && (request.url === '/state' || desktop || summary || detail);
   const subscribe = request.method === 'GET' && request.url === '/notification-events';
   if (!readState && !subscribe && (request.method !== 'POST' || request.url !== '/events')) return finish(404);
   if (request.headers.authorization !== `Bearer ${token}`) return finish(401);
   if (subscribe) return notificationFeed.subscribe(response);
   if (readState) {
-    response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    const sessions = store.snapshot({ desktop }).map(withStatusText);
-    const capability = desktop ? { ...codexHookCapabilities, displayName: codexDisplayName } : codexHookCapabilities;
-    response.end(JSON.stringify({ evidence, runId: desktop ? notificationFeed.runId : undefined, capabilities: [capability], sessions }));
+    response.setHeader('Content-Type', 'application/json; charset=utf-8');
+    response.setHeader('Cache-Control', 'no-store');
+    if (detail) {
+      const query = new URLSearchParams(request.url.slice('/desktop-session?'.length));
+      const identity = Object.fromEntries(query);
+      if (query.size !== 3 || !isSessionIdentity(identity)) return finish(400);
+      const session = store.sessionDetail(identity);
+      response.end(JSON.stringify({ runId: notificationFeed.runId, session: session && withStatusText(session) }));
+      return;
+    }
+    const listing = summary ? store.listSessions() : { sessions: store.snapshot({ desktop }) };
+    const capability = desktop || summary ? { ...codexHookCapabilities, displayName: codexDisplayName } : codexHookCapabilities;
+    response.end(JSON.stringify({ ...listing, evidence, runId: desktop || summary ? notificationFeed.runId : undefined,
+      capabilities: [capability], sessions: listing.sessions.map(withStatusText) }));
     return;
   }
   if (request.headers['content-type']?.split(';')[0].trim() !== 'application/json') return finish(415);
@@ -121,16 +135,16 @@ async function collect(request, response, { token, evidence, projectReference, s
   if (envelope.deliveryId) record.deliveryId = envelope.deliveryId;
   if (envelope.forwardedAt) record.forwardedAt = envelope.forwardedAt;
   const { disposition, session } = store.apply(record, { projectPath, onApplied: notificationFeed.publish });
-  const state = { disposition, session: withStatusText(session) };
+  const state = { disposition, session: session && withStatusText(session) };
   if (writeRecord) await writeRecord({ ...record, state });
   finish(204);
 }
 
-export async function startCollector(connectionFile, { evidence = 'live', writeRecord } = {}) {
+export async function startCollector(connectionFile, { evidence = 'live', writeRecord, store = createSessionStore() } = {}) {
   const token = randomBytes(32).toString('hex');
   const projectKey = randomBytes(32);
   const projectReference = (cwd) => createHmac('sha256', projectKey).update(cwd).digest('hex').slice(0, 24);
-  const context = { token, evidence, projectReference, store: createSessionStore(), writeRecord, notificationFeed: createNotificationFeed() };
+  const context = { token, evidence, projectReference, store, writeRecord, notificationFeed: createNotificationFeed() };
   const server = createServer({
     headersTimeout: 3000, requestTimeout: 3000, connectionsCheckingInterval: 1000,
   }, (req, res) => {

@@ -31,6 +31,8 @@ jobs:
         run: node --test
       - name: Check collector and forwarder
         run: node scripts/codex/verify.mjs
+      - name: Compare history retained after 1000 and 10000 turns
+        run: node --expose-gc scripts/codex/measure-retention.mjs
       - name: Type-check, build and package for Windows
         run: npm.cmd run package:win
       - name: Verify package files and bundled Hook tools

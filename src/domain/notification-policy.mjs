@@ -16,11 +16,13 @@ function label(value, maxLength) {
 export function createNotificationPolicy() {
   let runId;
   let lastSequence = 0;
-  const notifiedRequests = new Set();
+  const notifiedRequests = new Map();
+  let forgottenThrough = 0;
   return function decide(event, settings) {
     if (event.runId !== runId) {
       runId = event.runId;
       lastSequence = 0;
+      forgottenThrough = 0;
       notifiedRequests.clear();
     }
     if (event.sequence <= lastSequence) return null;
@@ -37,7 +39,15 @@ export function createNotificationPolicy() {
     if (event.nativeRequestId && type !== 'stop') {
       const key = JSON.stringify([toolId, sessionNamespace, nativeSessionId, event.nativeTurnId, type, event.nativeRequestId]);
       if (notifiedRequests.has(key)) return null;
-      notifiedRequests.add(key);
+      // A confirmation can arrive long after the first signal. After eviction,
+      // only a request first observed beyond this boundary is known to be new.
+      if (forgottenThrough && (event.requestSequence ?? 0) <= forgottenThrough) return null;
+      notifiedRequests.set(key, event.sequence);
+      if (notifiedRequests.size > 1024) {
+        const [oldestKey, sequence] = notifiedRequests.entries().next().value;
+        forgottenThrough = sequence;
+        notifiedRequests.delete(oldestKey);
+      }
     }
     const id = label(nativeSessionId, 256);
     const shortId = id.length > 16 ? id.slice(0, 6) + '…' + id.slice(-6) : id;

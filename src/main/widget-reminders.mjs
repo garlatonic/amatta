@@ -29,7 +29,13 @@ export function createWidgetReminders() {
     const key = sessionKey(notice.identity);
     let session = sessions.get(key);
     if (!session) {
+      // A legacy collector may keep streaming while its list cannot be read.
+      // Bound pending UI notices even when the normal snapshot cleanup stalls.
+      if (sessions.size >= 128) sessions.delete(sessions.keys().next().value);
       session = { identity: notice.identity, notices: new Map() };
+      sessions.set(key, session);
+    } else {
+      sessions.delete(key);
       sessions.set(key, session);
     }
     session.notices.set(notice.type, { type: notice.type, id: ++nextId, sequence: notice.sequence });
@@ -97,19 +103,12 @@ export function widgetWithReminder(summary, appearance, reminders) {
   return { ...summary, appearance, target: active?.identity ?? summary.target, reaction: active?.reaction ?? null };
 }
 
-export function applyWidgetReceipts(state, captured, reminders) {
-  if (state.connection !== 'connected' || !captured.length) return state;
-  const sessions = new Map(state.sessions.map(session => [sessionKey(session), session]));
-  for (const { identity, id, sequence, runId } of captured) {
-    const key = sessionKey(identity);
-    const session = sessions.get(key);
-    if (!session || (state.runId !== undefined && state.runId !== runId)) {
+export function pruneWidgetReminders(state, captured, reminders) {
+  if (state.connection !== 'connected' || !captured.length) return;
+  const sessions = new Set(state.sessions.map(sessionKey));
+  for (const { identity, id, runId } of captured) {
+    if (!sessions.has(sessionKey(identity)) || state.runId !== runId) {
       reminders.acknowledge(identity, [id]);
-      continue;
-    }
-    if (session.lastObservation?.sequence >= sequence || session.recentActivity?.some(item => item.sequence >= sequence)) {
-      sessions.set(key, { ...session, widgetReminderIds: [...(session.widgetReminderIds ?? []), id] });
     }
   }
-  return { ...state, sessions: [...sessions.values()] };
 }

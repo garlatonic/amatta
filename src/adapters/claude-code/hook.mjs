@@ -15,18 +15,18 @@ export const hookEvents = [...kinds.keys()];
 export const claudeDisplayName = 'Claude Code';
 export const claudeHookCapabilities = {
   toolId: 'claude-code', displayName: claudeDisplayName, channel: 'hook', adapterVersion: '0.1.0',
-  validatedWith: { cliVersion: '2.1.332', environment: 'Windows PowerShell · --init-only 세션 시작·종료 실수신' },
+  validatedWith: { cliVersion: '2.1.332', environment: 'Windows PowerShell · --init-only 및 대화형 터미널 · 로컬 테스트 모델 응답' },
   features: {
     sessionRegistration: { status: '일부 지원', detail: '프로젝트 로컬 Hook으로 세션 시작·종료를 실수신했습니다. 대화 재개와 강제 종료는 미검증입니다.' },
-    toolActivity: { status: '미검증', detail: '프롬프트 제출과 도구 호출 전후를 처리합니다. 개별 도구 실패도 활동으로 기록합니다.' },
+    toolActivity: { status: '일부 지원', detail: '입력 제출과 MCP 도구 호출 전후를 실수신했습니다. 실패한 도구 호출은 합성 입력으로 검증했습니다.' },
     interrupt: { status: '미지원' },
-    stopSignal: { status: '미검증', detail: '부모 에이전트의 Stop을 응답 종료 신호로 기록합니다.' },
+    stopSignal: { status: '지원', detail: '대화형 터미널의 응답 표시와 Stop을 대조했습니다. 현재 진행 여부와 작업 성공은 미확인입니다.' },
     confirmedTurnEnd: { status: '미지원' },
     turnSuccess: { status: '미지원' },
-    approvalOccurrence: { status: '미검증', detail: 'PermissionRequest를 처리합니다. 샌드박스의 네트워크 승인 등 해당 Hook이 없는 종류는 감지하지 못합니다.' },
+    approvalOccurrence: { status: '일부 지원', detail: 'MCP 도구의 일회 승인 카드와 PermissionRequest를 대조했습니다. 다른 승인 종류는 미검증입니다.' },
     approvalWait: { status: '미지원' },
     requestResolution: { status: '미지원', detail: '승인 결정과 입력 응답을 개별 요청에 연결하지 않습니다.' },
-    inputRequest: { status: '미검증', detail: 'MCP Elicitation으로 구조화된 입력 요청 발생을 기록합니다. AskUserQuestion의 화면 표시·대기·응답은 미확인입니다.' },
+    inputRequest: { status: '일부 지원', detail: 'MCP 입력 폼을 취소하거나 제출한 두 턴에서 Elicitation을 실수신했습니다. URL 입력과 AskUserQuestion 화면은 미검증입니다.' },
   },
 };
 

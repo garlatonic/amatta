@@ -59,7 +59,7 @@ node $claudeManager install $claudeFile
 
 Claude Code에서 프로젝트 신뢰 여부를 직접 검토하고 `/hooks`에서 등록된 명령을 확인한다. 기존 세션에서 설정 변경이 반영되지 않으면 새 세션을 시작한다. 별도 수집기를 쓸 때는 Codex와 같은 연결 파일을 `install`의 마지막 인수로 지정한다. 두 도구의 세션이 수신되면 목록에서 도구별로 필터링할 수 있다. 설정 화면에서는 도구별 수신 기록과 감지 지원 범위를 확인할 수 있다. [공식 Hook 참조](https://code.claude.com/docs/en/hooks)
 
-Claude Code 2.1.332에서 실제 세션 시작·종료를 확인했다. `PermissionRequest`는 승인 요청 발생, MCP `Elicitation`은 구조화된 입력 요청 발생으로 기록한다. 현재 대기와 해소는 미확인이다. `Stop`은 응답 종료 신호다. 이 세 신호는 합성 입력으로 검증했고 실제 대화 화면과의 대조가 남아 있다. [기술 검증 기록](docs/TECHNICAL_VALIDATION.md#5단계-claude-code)
+Claude Code 2.1.332에서 실제 세션 시작·종료를 확인했다. 대화형 터미널에서 MCP 도구의 승인 카드와 `PermissionRequest`, 입력 폼과 `Elicitation`, 응답 표시와 `Stop`을 대조했다. Amatta는 요청 발생과 응답 종료 신호를 표시하고, 요청의 현재 대기·해소는 미확인으로 둔다. 이 검증은 로컬에서 정해진 모델 응답을 반환한 조건에서 진행했다. [실제 터미널 검증 기록](docs/TECHNICAL_VALIDATION.md#5단계-claude-code)
 
 연동 해제는 `node $claudeManager uninstall $claudeFile`로 수행한다. 관리 도구는 `.claude/.amatta-backups/`의 원본과 설치 기록으로 설정을 복구한다. `.claude/settings.local.json`과 `.claude/settings.local.json.amatta-*`은 로컬 컴퓨터 경로와 설정을 포함할 수 있으므로 Git 제외 여부를 확인한다. [Claude Code 로컬 설정](https://code.claude.com/docs/en/settings)
 

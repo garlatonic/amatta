@@ -75,14 +75,26 @@
 
 공식 규격에서 `Stop`은 다른 Hook의 후속 실행으로 이어질 수 있고, `PermissionRequest`는 승인 결정 전에 발생한다. 두 이벤트 모두 `0.172.0` 소스에서 빈 stdout과 종료 코드 0을 처리한다. 전달기는 이 반환 형식을 사용한다. [Stop 처리](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/hooks/src/events/stop.rs) · [PermissionRequest 처리](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/hooks/src/events/permission_request.rs)
 
+### Codex 수집기 중지·재개·턴 중단 · 2026-11-30
+
+Windows의 검증용 `project-a`에서 Codex CLI 0.172.0을 `-s read-only -a on-request --no-alt-screen`으로 실행했다. 기존 프로젝트 Hook 8종을 유지하고 같은 대화형 세션을 사용했다. 시각은 KST다.
+
+| 동작 | 터미널과 수집기에서 대조한 결과 |
+| --- | --- |
+| 수집기 가동 | 22:58:42~44에 `SessionStart(startup) → UserPromptSubmit → Stop`을 수신했다. 터미널 응답은 `AMATTA-CONTROL-READY`였고 알림 스트림에는 Codex의 종료 신호 한 건이 들어왔다. |
+| 수집기 중지 | 전용 수집기를 종료하고 연결 파일 부재와 기존 루프백 포트의 연결 거부를 확인했다. 같은 터미널의 다음 턴에서 `AMATTA-OFFLINE-READY` 응답과 입력창 복귀를 확인했다. 두 턴 모두 도구 호출이 없었다. 재가동 전까지 기록은 세 행이었고 프로젝트 Hook 파일의 해시도 같았다. |
+| 수집기 재가동 후 연결 해제·재개 | `/exit`에서 CLI는 연결 해제와 재개 명령을 표시했다. 재개 명령을 실행하기 직전 새 수집기 기록은 0행이었다. 같은 ID로 `codex resume`를 실행하자 23:02:28~34에 `SessionEnd → SessionStart(resume) → UserPromptSubmit → Stop`이 수신됐고, 터미널 답은 `AMATTA-RESUMED`였다. 네 관측의 원천 세션 ID가 모두 원래 세션과 같았다. `SessionEnd`의 생성 시점과 원인은 미확인이다. |
+| 진행 중인 턴에서 Esc | 터미널이 작업 중일 때 Esc를 눌렀다. 터미널에 `Conversation interrupted`가 표시됐다. 23:03:36~39에 같은 턴 ID로 `UserPromptSubmit → Interrupt`가 수신됐고 Amatta의 실행 상태는 `working → interrupted`로 바뀌었다. |
+| 재개한 터미널 닫기 | 중단된 턴의 입력창에서 다시 `/exit`를 실행했다. 수집기를 닫기 전 23:05:13에 같은 세션의 `SessionEnd` 한 건을 추가로 수신했고 상태는 `ended`였다. 프로세스 강제 종료는 시험하지 않았다. |
+
 ## Amatta Hook 지원표
 
 아래 평가는 `codex / 0.172.0 / 어댑터 0.1.0 / hook / Windows PowerShell` 조합에 적용한다. **미검증**은 이 환경에서 실수신 근거가 더 필요한 기능이다. **미지원**은 현재 어댑터가 해당 판정을 제공하지 않는 기능이다.
 
 | 기능 | 상태 | 확보한 근거와 남은 조건 |
 | --- | --- | --- |
-| 세션 등록·다중 세션·재개·종료 | 일부 지원 | 같은 경로의 세션 A·B는 원천 세션 ID가 달랐다. `SessionStart`는 A에서만 수신했다. 세 프로젝트 동시 Hook 수집, 재개·정상 종료·강제 종료 비교는 미검증 |
-| 입력 제출·도구 활동·중단 | 일부 지원 | 세 턴의 `UserPromptSubmit`과 Plan 모드에서 동일 도구 호출의 `PreToolUse`·`PostToolUse`를 실수신했다. 실제 중단과 `Interrupt` 대응은 미검증 |
+| 세션 등록·다중 세션·재개·종료 | 일부 지원 | 같은 경로의 두 세션을 원천 ID로 구분했다. `codex resume`에서 기존 ID의 `SessionStart(resume)`를 수신했다. 세 프로젝트 동시 Hook 수집과 정상·강제 종료 구분은 미검증 |
+| 입력 제출·도구 활동·중단 | 일부 지원 | 입력 제출, Plan 모드에서 도구 호출 전후를 실수신했다. 작업 중 Esc 한 건에서 같은 턴의 `Interrupt`와 중단 표시를 대조했다. 프로세스 강제 종료 시의 동작은 미검증 |
 | 응답 종료 신호 | 지원 | 이 구성에서 터미널 응답 세 건과 각 턴의 `Stop`을 대조했다. 다른 Hook이 작업을 계속시키는 경우는 미검증 |
 | 응답 종료 확정·성공 | 미지원 | 종료 신호, 무응답 시간, 개별 명령 종료로 턴 성공이나 다음 입력 가능 여부를 판정하지 않는다 |
 | 승인 요청 발생 | 일부 지원 | 세션 B의 파일 생성 **명령** 한 건에서 사용자가 확인한 승인 카드와 `PermissionRequest`(`approval-signal`)를 대조했다. 거절, 파일 패치 승인, 별도 추가 권한 요청은 미검증 |
@@ -100,7 +112,7 @@ node .\scripts\codex\verify.mjs
 
 - **Hook 8종, 11건, 세션 3개.** 두 세션이 같은 경로를 쓰고 다른 한 세션은 별도 경로를 쓴다. `toolId`, `channel`, 원천 세션·턴·도구 호출 ID가 보존됐다. 질문으로 끝나는 응답은 종료 신호로, `request_user_input`의 도구 호출 예제는 도구 활동으로만 기록됐다. 프롬프트, 명령, 응답 전문, 원래 작업 경로는 출력에 없었다. [합성 입력](../tests/fixtures/synthetic-hooks.jsonl)
 - **입력·인증 오류.** 잘못된 JSON과 세션 ID 없는 입력에서 관측 행은 0건이었다. 별도 HTTP 검사에서 잘못된 인증, MIME, JSON, UTF-8, 세션 ID, 채널, 크기 초과 요청을 거절했다. 두 번째 수집기를 같은 연결 파일로 시작하면 기존 파일을 보존하며 실패했다.
-- **수집기 장애.** 닫힌 포트로 전달기를 호출했을 때 두 측정에서 314ms와 353ms 후 종료 코드 0, stdout·stderr 0바이트였다. HTTP 응답 지연과 표준 입력 미종료 실험도 각각 약 1.06초, 1.04초 후 같은 결과였다. 이 시간에는 Node 기동이 포함된다. 수집기가 꺼진 상태에서 실제 Codex 턴이 끝까지 진행되는지는 미검증이다.
+- **수집기 장애.** 닫힌 포트로 전달기를 호출했을 때 두 측정에서 314ms와 353ms 후 종료 코드 0, stdout·stderr 0바이트였다. HTTP 응답 지연과 표준 입력 미종료 실험도 각각 약 1.06초, 1.04초 후 같은 결과였다. 이 시간에는 Node 기동이 포함된다. 실제 Codex 턴의 결과는 위의 수집기 중지 실험에 기록했다.
 - **Windows 명령 실행.** 생성된 Hook 명령을 PowerShell 5.1에서 실행해 공백·한글·작은따옴표 경로를 거쳐 예제 한 건을 전달했다. 다른 작업 경로에서도 동작했다. 설정 생성기는 UTF-8 파일을 만들고 같은 출력 파일에 다시 쓰기를 시도하면 종료 코드 1을 반환했다.
 
 ### 수집기가 보존하는 정보
@@ -150,7 +162,7 @@ $phaseCli = Join-Path $env:LOCALAPPDATA 'Programs\OpenAI\Codex\bin\codex.exe'
 
 4. 수집용 터미널에 `q`를 입력하고 Enter를 누른다. 이 환경에서 `q`로 정상 종료하고 연결 파일이 삭제되는 것을 확인했다. 자동화 PTY에서는 `Ctrl+C` 입력만으로 수집기가 종료되지 않은 경우가 있었다. 강제 종료 후에는 해당 프로세스가 끝났는지 확인하고 **그 실행의** `connection.json`을 지운다. 이 절차가 만든 세 저장소의 `.codex/hooks.json`만 제거하면 실험 연동이 해제된다. 다른 Hook을 나중에 보탠 경우에는 파일을 백업하고 Amatta 전달 명령 항목만 제거한다. 기존 파일이 있는 프로젝트에 적용할 때도 먼저 백업하고 `hook-config.mjs`의 stdout으로 미리 본 이벤트 그룹만 병합한다.
 
-**남은 실환경 검증**에는 승인 거절과 다른 승인 종류, 선택형 질문 취소, 다른 Hook이 `Stop` 뒤에 작업을 계속하는 경우, 세 프로젝트 동시 Hook 수집, 세션 재개·종료·중단, 수집기가 꺼진 상태의 실제 CLI 턴이 있다. 요청 ID로 표시·해소를 추적하려면 App Server에서 독립 터미널의 요청을 관찰할 수 있는 범위와 요청을 처리할 주체를 별도로 검증해야 한다.
+**남은 실환경 검증**에는 승인 거절과 다른 승인 종류, 선택형 질문 취소, 다른 Hook이 `Stop` 뒤에 작업을 계속하는 경우, 세 프로젝트 동시 Hook 수집, 정상·강제 종료 구분, 수집기가 꺼진 동안 승인이 필요한 작업이 있다. 요청 ID로 표시·해소를 추적하려면 App Server에서 독립 터미널의 요청을 관찰할 수 있는 범위와 요청을 처리할 주체를 별도로 검증해야 한다.
 
 ## 1단계 수집기와 상태 관리
 
@@ -309,4 +321,23 @@ Windows PowerShell, Node.js 24.7.0에서 Claude Code용 관찰 경로를 검증�
 
 **실제 CLI 확인 범위.** 이 Windows 환경의 PowerShell PATH와 표준 설치 경로에 Claude가 없어 Anthropic의 Windows x64 npm 패키지를 임시 폴더에 풀었다. 실행 파일은 `2.1.332 (Claude Code)`를 보고했다. 실험 전용 프로필의 `auth status --json`은 `loggedIn: false`였다. 전용 프로필과 두 임시 프로젝트의 실제 `.claude/settings.local.json`에 연동한 후, `--setting-sources local --init-only`로 CLI 세 개를 동시에 실행했다. 두 개는 같은 프로젝트에서, 한 개는 다른 프로젝트에서 실행했다. 서로 다른 원천 세션 ID 3개와 작업 경로 가명 2개를 확인했다. 세 세션 모두 시작(`startup`)과 종료를 한 번씩 수신했고 최종 상태는 `ended`였다. CLI에서 받은 턴 ID는 없었다. [비식별화한 실제 관측 예제](../tests/fixtures/observed-claude-init.jsonl) · [공식 CLI 옵션](https://code.claude.com/docs/en/cli-reference)
 
-실제 Claude 실행 파일이 있는 Windows 환경에서 `node scripts/claude-code/verify-live.mjs <claude.exe 절대 경로>`로 재현한다. 검증기는 임시 프로필과 프로젝트만 생성하며 모델에 프롬프트를 보내지 않는다. 인증된 Codex·Claude 대화의 실제 동시 사용, Claude 승인 카드·MCP 입력 화면·응답 종료와 Hook의 대조, 세션 재개·강제 종료는 미검증이다. [실수신 검증기](../scripts/claude-code/verify-live.mjs)
+실제 Claude 실행 파일이 있는 Windows 환경에서 `node scripts/claude-code/verify-live.mjs <claude.exe 절대 경로>`로 초기화 실험을 재현한다. 검증기는 임시 프로필과 프로젝트만 생성하며 모델에 프롬프트를 보내지 않는다. [실수신 검증기](../scripts/claude-code/verify-live.mjs)
+
+### 실제 Claude 터미널과 로컬 테스트 응답 대조 · 2026-11-30
+
+Windows PowerShell에서 Claude Code 2.1.332의 대화형 터미널 두 개를 실행했다. 모델 응답은 Anthropic Messages API 형식의 루프백 서버가 정해진 텍스트와 도구 호출을 반환했다. 실제 CLI가 로컬 stdio MCP 서버와 통신하고 승인 카드와 입력 폼을 표시했다. Amatta는 프로젝트에 설치한 관찰 Hook으로 다음 두 턴을 실수신했다. 실제 계정의 인증 상태 조회는 로그인으로 표시됐으나 요청 시 자격 갱신에 실패해 Anthropic 서비스의 모델 응답은 확인하지 못했다.
+
+같은 날 실서비스 검증을 위해 CLI를 다시 열었을 때 인증 상태는 로그아웃이었다. 사용자 요청으로 로그인 단계에서 실험을 보류하고 검증 창과 임시 프로젝트의 Claude Hook을 정리했다. Anthropic 서비스 응답은 미검증으로 유지한다.
+
+| 터미널에서 수행한 동작 | 수집 순서 | Amatta에서 확인한 결과 |
+| --- | --- | --- |
+| A에서 MCP 프롬프트 `/amatta:choose`를 열고 색상 선택 폼에서 Esc로 취소 | `UserPromptSubmit → Elicitation → Stop` | 알림 스트림에 입력 요청과 종료 신호가 차례로 들어왔다. 취소 후 상세를 조회해 입력 요청의 대기·해소가 모두 `unknown`임을 확인했다. |
+| B에서 `choose` 도구의 승인 카드에 한 번만 허용하고, 이어서 열린 색상 폼에 응답한 뒤 Accept 선택 | `UserPromptSubmit → PreToolUse → PermissionRequest → Elicitation → PostToolUse → Stop` | 알림 스트림에 승인 요청, 입력 요청, 종료 신호가 각각 한 번씩 들어왔다. 터미널에는 고정 응답 `AMATTA_VERIFY_DONE`이 표시됐다. 마지막 관측의 상태는 `attention=review`, `execution=unknown`이었다. |
+
+이 실험에서 승인 카드와 대조한 대상은 사람의 동의를 매번 요구하는 로컬 MCP 도구 한 종류다. 입력·취소와 대조한 대상은 MCP 폼이다. 어댑터가 수집한 관측에는 각 요청을 사용자 결정에 연결할 해소 근거가 없다. 다른 승인 종류, URL 입력 모드, 다른 Hook이 작업을 계속시키는 `Stop`, 세션 재개·강제 종료는 미검증이다. [비식별 관측 예제](../tests/fixtures/observed-claude-tui.jsonl)
+
+**Codex와의 동시 실행.** A와 B의 Claude 터미널을 열어 둔 상태에서 프로젝트 A의 Codex CLI 0.172.0에 짧은 응답을 요청했다. Codex는 실제 계정으로 `AMATTA-READY`를 표시했다. 같은 수집기가 17:51:33~17:51:36 KST에 Codex의 `SessionStart → UserPromptSubmit → Stop`을 받았다. Codex와 Claude A의 프로젝트 식별값은 같았고 Claude B의 값은 달랐다. 세 세션의 식별값은 모두 달랐다. 알림 스트림에서도 Claude B의 승인·입력·종료 다음에 Codex 종료 신호 한 건이 Codex 명의로 수신됐다. 두 도구가 같은 원천 ID를 쓰는 경우와 한 세션 종료 후 다른 세션의 상태 보존은 별도의 합성 회귀 테스트에서 확인했다.
+
+두 Claude 턴의 비식별 관측 9건을 회귀 테스트에 추가했다. 각 Hook을 다시 처리해 실수신 당시의 상태와 비교하고, 폼을 취소한 턴과 승인 후 제출한 턴 모두 요청별 대기·해소가 미확인으로 남는지 검사한다. Windows에서 전체 테스트 73건이 모두 통과했고 혼합 통합 검증, 타입 검사, 프로덕션 빌드도 통과했다. [실수신 기록 재생 테스트](../tests/observed-hooks.test.mjs)
+
+검증용 MCP 서버의 이름은 `amatta`이며, stdio 명령은 로컬 `node.exe`, 유일한 인수는 `scripts/claude-code/elicitation-probe.mjs`의 절대 경로다. 프로젝트 Hook을 연결한 대화형 CLI를 전용 MCP 설정으로 열고(`--strict-mcp-config --mcp-config <파일>`), 직접 폼을 열 때는 `/amatta:choose`를 사용한다. 도구 호출 경로는 `choose`의 권한 카드에서 한 번만 허용한 뒤 폼을 제출한다. 예제에는 두 턴의 Hook 이름과 수신 직후 상태만 담았다. 세션·턴에는 가명을 부여하고 입력값, 경로, 실제 ID는 제외했다. [검증용 MCP 서버](../scripts/claude-code/elicitation-probe.mjs) · [Claude Code의 도구 승인과 입력 폼](https://code.claude.com/docs/en/mcp) · [MCP 폼 규격](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)

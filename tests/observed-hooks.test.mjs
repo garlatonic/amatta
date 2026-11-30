@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { adaptHook as adaptClaudeHook } from '../src/adapters/claude-code/hook.mjs';
 import { createSessionStore } from '../src/domain/session-store.mjs';
 
 test('0단계 실수신 기록 재생 — 네 턴의 종료 신호와 명령 승인 요청 한 건', async () => {
@@ -36,4 +37,28 @@ test('0단계 실수신 기록 재생 — 네 턴의 종료 신호와 명령 승
   assert.equal(request.nativeRequestId, undefined);
   assert.equal(request.waiting, 'unknown');
   assert.equal(request.resolution, 'unknown');
+});
+
+test('Claude 터미널 실수신 기록 재생 — 폼 제출·취소 후에도 개별 요청의 대기와 해소는 미확인이다', async () => {
+  const fixture = new URL('./fixtures/observed-claude-tui.jsonl', import.meta.url);
+  const records = (await readFile(fixture, 'utf8')).trim().split(/\r?\n/).map(JSON.parse);
+  const store = createSessionStore();
+  const replayStart = Date.UTC(2026, 10, 30);
+  for (const [index, record] of records.entries()) {
+    const observation = adaptClaudeHook({
+      hook_event_name: record.sourceEvent, session_id: record.nativeSessionId, prompt_id: record.nativeTurnId,
+    }, () => undefined);
+    assert.equal(observation.kind, record.kind);
+    const receivedAt = new Date(replayStart + index).toISOString();
+    const { disposition, session } = store.apply({ ...observation, receivedAt });
+    assert.equal(disposition, 'applied');
+    assert.deepEqual([session.attention, session.waiting, session.execution],
+      [record.attention, record.waiting, record.execution]);
+  }
+  const requests = Object.fromEntries(store.snapshot({ now: replayStart + records.length }).map(session =>
+    [session.nativeSessionId, session.requests.map(({ type, waiting, resolution }) => [type, waiting, resolution])]));
+  assert.deepEqual(requests, {
+    'session-a': [['input', 'unknown', 'unknown']],
+    'session-b': [['approval', 'unknown', 'unknown'], ['input', 'unknown', 'unknown']],
+  });
 });

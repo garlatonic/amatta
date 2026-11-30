@@ -20,9 +20,9 @@ export const codexHookCapabilities = {
   adapterVersion: '0.1.0',
   validatedWith: { cliVersion: '0.172.0', environment: 'Windows PowerShell' },
   features: {
-    sessionRegistration: { status: '일부 지원', detail: '같은 작업 경로에서 두 세션 식별. 재개와 종료는 실환경 미검증.' },
+    sessionRegistration: { status: '일부 지원', detail: '같은 경로의 두 세션을 구분하고 재개 시 기존 세션 ID를 확인. 정상·강제 종료 구분은 미검증.' },
     toolActivity: { status: '지원', detail: '입력 제출과 도구 호출 시작·종료 관측.' },
-    interrupt: { status: '미검증' },
+    interrupt: { status: '지원', detail: '대화형 터미널에서 작업 중 Esc를 눌렀을 때 같은 턴의 중단 신호를 관측.' },
     stopSignal: { status: '지원' },
     confirmedTurnEnd: { status: '미지원' },
     turnSuccess: { status: '미지원' },

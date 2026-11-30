@@ -1,0 +1,7 @@
+/node_modules/
+/dist/
+/release/
+hooks.json.amatta-*.bak
+hooks.json.amatta-install.json
+hooks.json.amatta.lock
+hooks.json.*.tmp

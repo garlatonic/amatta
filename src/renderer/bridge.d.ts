@@ -1,0 +1,27 @@
+import type { DesktopState, NotificationSettings, OpenSession, Session, SessionIdentity, WidgetAppearance, WidgetState } from './types';
+
+declare global {
+  interface Window {
+    readonly amatta: {
+      onDashboardVisibility(listener: (visible: boolean) => void): () => void;
+      readState(): Promise<DesktopState>;
+      readSessionDetail(identity: SessionIdentity, runId: string | null): Promise<Session | null>;
+      readSettings(): Promise<NotificationSettings>;
+      writeSettings(settings: Partial<NotificationSettings>): Promise<NotificationSettings>;
+      readWidgetAppearance(): Promise<WidgetAppearance>;
+      copyCharacterPrompt(prompt: string): Promise<void>;
+      writeWidgetAppearance(changes: Partial<WidgetAppearance>): Promise<WidgetAppearance>;
+      onSettingsChanged(listener: (value: NotificationSettings) => void): () => void;
+      takeOpenSession(): Promise<OpenSession | null>;
+      ackOpenSession(id: number): Promise<void>;
+      acknowledgeWidgetReminder(identity: SessionIdentity, ids: number[]): Promise<boolean>;
+      onOpenSession(listener: (request: OpenSession) => void): () => void;
+      copyProjectPath(identity: [toolId: string, sessionNamespace: string, nativeSessionId: string]): Promise<boolean>;
+    };
+    readonly amattaWidget: {
+      readState(): Promise<WidgetState>;
+      onStateChanged(listener: (state: WidgetState) => void): () => void;
+      openSession(identity: SessionIdentity | null): Promise<boolean>;
+    };
+  }
+}

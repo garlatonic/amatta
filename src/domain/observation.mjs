@@ -30,4 +30,21 @@
  * @property {string} receivedAt Collector receipt time. All timestamps are ISO UTC.
  * @property {'live'|'synthetic'} [evidence] Operator-selected collection mode.
  */
-export {};
+// Codex validates identifiers in Unicode code points. The HTTP query must also
+// be able to round-trip each part through URLSearchParams without replacement.
+export function isSessionIdPart(part) {
+  return typeof part === 'string' && part.length > 0 && part.length <= 512 &&
+    part.isWellFormed() && (part.length <= 256 || [...part].length <= 256);
+}
+
+export function isSessionIdentity(value) {
+  const keys = ['toolId', 'sessionNamespace', 'nativeSessionId'];
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).length === keys.length &&
+    keys.every(key => Object.hasOwn(value, key) && isSessionIdPart(value[key]));
+}
+
+export function sameSession(left, right) {
+  return left.toolId === right.toolId && left.sessionNamespace === right.sessionNamespace &&
+    left.nativeSessionId === right.nativeSessionId;
+}

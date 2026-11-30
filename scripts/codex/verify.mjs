@@ -13,6 +13,7 @@ const collector = fileURLToPath(new URL('../../src/main/collector.mjs', import.m
 const forwarder = fileURLToPath(new URL('./forward-hook.mjs', import.meta.url));
 const fixture = new URL('../../tests/fixtures/synthetic-hooks.jsonl', import.meta.url);
 const runFile = promisify(execFile);
+const desktopToolCalls = 31;
 
 async function forward(connection, input) {
   const execution = runFile(process.execPath, [forwarder, connection], { timeout: 2000 });
@@ -32,16 +33,18 @@ async function checkState(connection, inputs) {
   const { port, token } = JSON.parse(await readFile(connection, 'utf8'));
   const base = `http://127.0.0.1:${port}`;
   const headers = { authorization: 'Bearer ' + token };
-  async function snapshot() {
-    const response = await fetch(base + '/state', { headers, signal: AbortSignal.timeout(3000) });
+  async function snapshot(desktop = false) {
+    const response = await fetch(base + (desktop ? '/desktop-state' : '/state'), { headers, signal: AbortSignal.timeout(3000) });
     assert.equal(response.status, 200);
     const json = await response.text();
-    assert.doesNotMatch(json, /SAMPLE_PRIVATE|예제 작업/);
+    assert.doesNotMatch(json, /SAMPLE_PRIVATE/);
+    if (!desktop) assert.doesNotMatch(json, /예제 작업|projectPath|recentActivity/);
     assert.ok(!json.includes(token));
     const state = JSON.parse(json);
     assert.equal(state.evidence, 'synthetic');
     assert.equal(state.capabilities.length, 1);
     const [adapter] = state.capabilities;
+    assert.equal(adapter.displayName, desktop ? 'Codex CLI' : undefined);
     assert.equal(adapter.toolId, 'codex');
     assert.equal(adapter.channel, 'hook');
     assert.equal(adapter.features.stopSignal.status, '지원');
@@ -54,8 +57,10 @@ async function checkState(connection, inputs) {
     body: JSON.stringify(envelope), signal: AbortSignal.timeout(3000),
   });
 
-  const unauthorized = await fetch(base + '/state', { signal: AbortSignal.timeout(3000) });
-  assert.equal(unauthorized.status, 401);
+  for (const route of ['/state', '/desktop-state']) {
+    const unauthorized = await fetch(base + route, { signal: AbortSignal.timeout(3000) });
+    assert.equal(unauthorized.status, 401);
+  }
   assert.deepEqual(await snapshot(), []);
   for (const input of inputs) await forward(connection, input);
   await forward(connection, '{');
@@ -72,13 +77,22 @@ async function checkState(connection, inputs) {
   assert.equal(sessionA.requests[0].waiting, 'unknown');
   assert.equal(sessionA.requests[0].resolution, 'unknown');
   assert.equal(sessions.find(session => session.nativeSessionId === 'sample-c').execution, 'ended');
+  const originalPath = JSON.parse(inputs[0]).cwd;
+  const [desktopA, desktopB] = await snapshot(true);
+  assert.equal(desktopA.projectPath, originalPath);
+  assert.equal(desktopB.projectPath, originalPath);
+  assert.notEqual(desktopA.nativeSessionId, desktopB.nativeSessionId);
+  assert.deepEqual(desktopA.recentActivity.map(item => item.kind), [
+    'stop-signal', 'tool-finish', 'approval-signal', 'tool-start', 'prompt-submit', 'session-start',
+  ]);
 
+  const newPath = originalPath + '\\다음 폴더';
   await forward(connection, JSON.stringify({
-    hook_event_name: 'UserPromptSubmit', session_id: 'sample-a', turn_id: 'next-turn',
+    hook_event_name: 'UserPromptSubmit', session_id: 'sample-a', turn_id: 'next-turn', cwd: newPath,
   }));
   const approval = {
     toolId: 'codex', channel: 'hook',
-    payload: { hook_event_name: 'PermissionRequest', session_id: 'sample-a', turn_id: 'turn-a', tool_name: 'Bash' },
+    payload: { hook_event_name: 'PermissionRequest', session_id: 'sample-a', turn_id: 'turn-a', tool_name: 'Bash', cwd: originalPath },
   };
   assert.equal((await post({
     toolId: 'codex', channel: 'hook',
@@ -100,6 +114,28 @@ async function checkState(connection, inputs) {
   assert.equal(latest.execution, 'working');
   assert.equal(latest.requests.length, 3);
   assert.ok(latest.requests.every(request => request.waiting === 'unknown' && request.resolution === 'unknown'));
+  const [afterA, afterB] = await snapshot(true);
+  assert.equal(afterA.projectPath, newPath);
+  assert.equal(afterB.projectPath, originalPath);
+  assert.equal(afterA.recentActivity.length, desktopA.recentActivity.length + 4);
+  assert.ok(afterA.recentActivity.every(item => item.nativeSessionId === afterA.nativeSessionId));
+  assert.ok(afterA.recentActivity.slice(0, 3).every(item => item.disposition === 'historical'));
+  assert.equal(afterA.recentActivity[3].disposition, 'applied');
+  assert.deepEqual(afterB.recentActivity, desktopB.recentActivity);
+
+  for (let call = 1; call <= desktopToolCalls; call++) {
+    const response = await post({
+      toolId: 'codex', channel: 'hook', payload: {
+        hook_event_name: 'PreToolUse', session_id: 'sample-a', turn_id: 'next-turn',
+        tool_name: 'Bash', tool_use_id: 'desktop-' + call,
+      },
+    });
+    assert.equal(response.status, 204);
+  }
+  const [busyA, quietB] = await snapshot(true);
+  assert.deepEqual(busyA.recentActivity.map(event => event.toolUseId),
+    Array.from({ length: 30 }, (_, i) => 'desktop-' + (desktopToolCalls - i)));
+  assert.deepEqual(quietB.recentActivity, desktopB.recentActivity);
 }
 
 async function collect(connection, staleConnection, inputs) {
@@ -141,7 +177,7 @@ async function verify() {
   const records = raw.trim().split(/\r?\n/).map(line => JSON.parse(line));
   const fixtureRecords = records.slice(0, inputs.length);
   const [nextTurn, firstReceipt, replay, legacy, latePrompt] = records.slice(inputs.length);
-  assert.equal(records.length, inputs.length + 5);
+  assert.equal(records.length, inputs.length + 5 + desktopToolCalls);
   assert.equal(nextTurn.state.disposition, 'applied');
   assert.equal(firstReceipt.state.disposition, 'historical');
   assert.equal(replay.state.disposition, 'duplicate');
@@ -188,7 +224,7 @@ async function verify() {
   assert.notEqual(first.projectRef, differentDirectory.projectRef);
   assert.equal(new Set(records.map(record => record.nativeSessionId)).size, 3);
   assert.equal(new Set(records.map(record => record.kind)).size, 8);
-  console.log(`합성 Hook 8종, 세션 3개, 수신 ${records.length}건 통과 (인증 상태 조회, 이전 턴, 재전송 포함)`);
+  console.log(`합성 Hook 8종, 세션 3개, 수신 ${records.length}건 통과 (인증 상태 조회, 이전 턴, 재전송, 데스크톱 최근 활동 30건)`);
 }
 
 await verify();

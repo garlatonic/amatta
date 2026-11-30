@@ -1,0 +1,87 @@
+html[data-view="widget"],
+html[data-view="widget"] body,
+html[data-view="widget"] #root {
+  overflow: hidden;
+  background: transparent;
+}
+
+.widget-pet,
+.widget-pet:hover {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  isolation: isolate;
+  width: 100%;
+  height: 100dvh;
+  padding: 0 0 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.widget-pet:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+  box-shadow: none;
+}
+.widget-pet-sprite {
+  width: 76px;
+  height: 72px;
+  transform-origin: center 90%;
+}
+.widget-pet-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 26%));
+}
+.widget-pet-badge {
+  position: absolute;
+  top: 6px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  height: 19px;
+  min-width: 19px;
+  padding-inline: 4px;
+  border: 1px solid #d6d2cb;
+  border-radius: 999px;
+  background: #faf9f6;
+  color: #48443e;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
+}
+.widget-pet-badge[data-widget-badge="attention"] {
+  border-color: #a16207;
+  background: #fff3ce;
+  color: #713f12;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .widget-pet[data-reaction="idle"] .widget-pet-sprite {
+    animation: widget-breathe 4s ease-in-out infinite;
+  }
+  .widget-pet[data-reaction="request"] .widget-pet-sprite {
+    animation: widget-perk 2680ms ease-in-out infinite;
+  }
+  .widget-pet[data-reaction="stop"] .widget-pet-sprite {
+    animation: widget-nod 2560ms ease-in-out infinite;
+  }
+}
+@keyframes widget-breathe {
+  0%, 76%, 100% { transform: none; }
+  88% { transform: scale(1.012, 1.024); }
+}
+/* The last two seconds of both notification cycles hold the resting pose. */
+@keyframes widget-perk {
+  0%, 13%, 25.4%, 100% { transform: none; }
+  6% { transform: translateY(-7px) rotate(-5deg); }
+  19% { transform: translateY(-4px) rotate(3deg); }
+}
+@keyframes widget-nod {
+  0%, 21.9%, 100% { transform: none; }
+  9% { transform: scale(1.035, .91) rotate(4deg); }
+  16% { transform: scale(.99, 1.02) rotate(-1deg); }
+}

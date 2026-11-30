@@ -1,10 +1,87 @@
 # Amatta
 
-Amatta(아마따)는 여러 터미널의 AI 코딩 세션을 관찰하는 로컬 도구다. 1단계 코어는 Windows PowerShell에서 Codex Hook을 받아 세션·턴·요청 상태를 메모리에 보관한다. Node.js 24.7.0에서 검증했으며 외부 패키지 설치 없이 실행한다.
+Amatta(아마따)는 여러 터미널의 Codex 세션을 관찰하는 Windows 데스크톱 앱이다. 대시보드에서 승인 요청과 최근 활동을 보고, 다른 창에서 작업할 때는 상단 위젯으로 확인이 필요한 세션 수를 볼 수 있다.
+
+![Windows에서 대시보드 렌더러에 합성 Hook을 연결한 화면. 왼쪽은 세션 목록, 오른쪽은 승인 요청이 발생한 세션의 상세다.](docs/desktop-dashboard.png)
+
+## Windows 설치
+
+Windows x64용 설치 파일은 저장소에서 다음과 같이 만든다.
+
+```powershell
+npm.cmd ci
+npm.cmd run package:win
+npm.cmd run verify:package -- ./release/win-unpacked
+```
+
+`release/Amatta-Setup-0.2.0-x64.exe`를 실행한 후 시작 메뉴에서 **Amatta**를 연다. 설치 대상은 현재 Windows 사용자이며 대시보드를 닫으면 트레이에서 계속 실행된다. 완전히 끝내려면 트레이의 **Amatta 종료**를 선택한다. 이 개발 빌드에는 코드 서명이 없다.
+
+### 프로젝트에 Codex Hook 연결
+
+Hook 전달기는 Node.js를 사용한다. Windows PowerShell과 Node.js 24.7.0, Codex CLI 0.172.0에서 검증한 구성이다. **관찰할 프로젝트의 루트**에서 다음 명령을 실행한다.
+
+```powershell
+$hookManager = Join-Path $env:LOCALAPPDATA 'Programs/Amatta/resources/cli/scripts/codex/manage-hooks.mjs'
+$hookFile = Join-Path (Get-Location) '.codex/hooks.json'
+node $hookManager install $hookFile
+```
+
+저장소에서 개발 버전을 실행할 때는 `$hookManager`를 이 저장소의 `scripts/codex/manage-hooks.mjs` 절대 경로로 지정한다. 기본 연결 파일은 `%LOCALAPPDATA%/Amatta/connection.json`이다. 별도 수집기를 사용하면 `install` 명령의 마지막 인수로 그 연결 파일을 지정하고 앱에도 같은 `AMATTA_CONNECTION_FILE`을 설정한다.
+
+프로젝트에서 Codex를 열거나 재시작하고 `/hooks`에서 Amatta 전달 명령과 신뢰 상태를 확인한다. 검토한 Hook을 Codex에서 신뢰한 뒤 새 턴을 실행하면 대시보드에 세션이 나타난다. 종료 신호는 응답을 살펴볼 시점을, 승인 신호는 요청 발생을 알려 준다. 현재 승인 대기·해소 여부와 일반 질문의 입력 대기는 미확인으로 표시한다. [기능별 지원 범위](docs/TECHNICAL_VALIDATION.md)
+
+**연동 해제**는 연결한 프로젝트마다 아래 명령으로 수행한다. 앱도 삭제하려면 Hook 해제 후 트레이에서 **Amatta 종료**를 선택하고 Windows **설정 → 앱 → 설치된 앱 → Amatta**에서 제거한다.
+
+```powershell
+node $hookManager uninstall $hookFile
+```
+
+관리 도구는 기존 설정을 변경하기 전에 `.codex/.amatta-backups/`에 원본을 보관한다. 백업에는 기존 Hook 명령과 인자가 들어가므로 도구가 이 폴더 안에 전용 `.gitignore`를 먼저 만든다. 백업 폴더와 `.codex/hooks.json.amatta-install.json`은 해제할 때까지 함께 보관한다. 해제 결과에 수정된 Hook이 표시되면 `/hooks`에서 해당 항목을 확인한다.
+
+초기 버전은 백업을 `hooks.json` 옆에 만들었다. 그 버전을 사용했거나 컴퓨터별 설치 기록도 제외하려면 프로젝트의 `.git/info/exclude` 또는 `.gitignore`에 다음 패턴을 추가한다. `hooks.json` 자체를 버전 관리하는 프로젝트에서는 추가된 전달 명령에 컴퓨터별 절대 경로가 들어가는 점도 확인한다.
+
+```gitignore
+hooks.json.amatta-*.bak
+hooks.json.amatta-install.json
+hooks.json.amatta.lock
+hooks.json.*.tmp
+```
+
+## 개발 모드 시작
+
+Windows PowerShell과 Node.js 24.7.0에서 검증했다. 저장소 루트에서 아래 순서로 실행한다.
+
+1. PowerShell에서 처음 한 번 `npm.cmd ci`를 실행한다. Electron 45.5.0은 처음 실행할 때 Windows 바이너리를 준비하므로 캐시에 없는 환경에서는 이때 네트워크 연결이 필요하다.
+2. `npm.cmd start`를 실행하면 빌드 후 Amatta가 열린다. 앱이 루프백 수집기를 시작하며, 같은 연결 파일을 사용하는 수집기가 이미 있으면 재사용한다. 기본 연결 파일은 `%LOCALAPPDATA%\Amatta\connection.json`이다.
+3. 같은 연결 파일을 사용하는 프로젝트에서 신뢰한 Codex Hook이 실행되면 왼쪽 사이드바에 세션이 나타난다. **확인 필요**를 선택하면 요청 기록과 종료 신호를 검토할 수 있다.
+
+### 위젯·알림·트레이
+
+![관측 중인 세션 2개, 확인 필요 1개를 표시한 위젯](docs/desktop-widget.png)
+
+상단 위젯을 클릭하면 확인이 필요한 세션 중 가장 최근에 관측된 세션을 연다. 확인할 항목이 없으면 최근 관측 중인 세션을 열며, 세션이 없으면 대시보드를 연다. 트레이의 **상단 위젯 표시**로 위젯을 숨기거나 다시 표시할 수 있다.
+
+**설정 → 위젯 모양**에서 세션 수를 보여 주는 **심플형**과 작은 **캐릭터형**을 선택한다. 캐릭터형은 기본 여우로 시작한다. **캐릭터 생성**을 누르면 고양이·토끼·개구리와 여섯 배색을 조합한 픽셀 캐릭터가 로컬에서 만들어진다. 직접 그리거나 이미지 생성 도구로 만든 그림은 **이미지 가져오기**에서 선택한다. PNG·JPG·WebP(최대 8MB)를 지원하며, 투명 배경 PNG를 쓰면 캐릭터 윤곽만 보인다.
+
+원하는 캐릭터를 이미지 생성 도구로 만들려면 **이미지 생성 프롬프트**를 펼친다. **캐릭터 설명**에 생김새를 적고 **프롬프트 복사**를 누른다. 복사한 문장을 이미지 생성 도구에 붙여 넣고, 완성된 PNG를 **이미지 가져오기**에서 선택한다.
+
+캐릭터는 평소에 약 4초마다 가볍게 숨을 쉰다. 승인·입력 요청 알림에는 두 번 뛰고, 응답 종료 신호에는 한 번 끄덕인다. 각 동작 뒤에는 약 2초를 쉬고, 해당 세션 상세를 앞에 띄워 볼 때까지 반복한다. 여러 세션이 있으면 요청부터 표시한다. 캐릭터를 누르면 그 세션이 열리고 남은 세션이 이어진다. Windows의 동작 줄이기를 켜면 캐릭터는 정지하고 배지는 계속 표시된다. 다시 실행하면 마지막 모양과 이미지가 복원된다.
+
+![확인할 세션 한 개를 표시하는 여우 캐릭터 위젯](docs/desktop-widget-character.png)
+
+**설정**에서 알림 종류, 전체 일시 정지, 상세 요약을 바꿀 수 있다. 알림 클릭은 해당 세션의 상세를 연다. 승인이나 답변은 원래 터미널에서 진행한다. 트레이에는 수집기와 알림 연결 상태도 표시된다.
+
+기본 Windows 알림에는 프로젝트 폴더명과 짧은 세션 식별자가 나온다. **알림 상세 요약**을 켜면 도구명이나 턴 정보도 표시된다. 화면 공유 중에 이 정보가 보이지 않게 하려면 **전체 알림 일시 정지**를 켠다.
+
+시작할 때 알림 설정 파일을 읽을 수 없으면 알림을 보류하고 위젯을 숨긴다. 손상된 `settings.json`을 따로 보관하고 정상 파일을 복원한 뒤 **설정 다시 읽기**를 누른다. 위젯은 트레이에서 다시 표시할 수 있다.
+
+대시보드의 **닫기**는 창을 숨기며 관찰을 계속한다. 트레이의 **Amatta 열기** 또는 앱 재실행으로 복귀한다. **Amatta 종료**는 위젯·트레이·알림 구독과 앱이 시작한 수집기를 종료한다. 별도 터미널에서 시작한 수집기는 해당 터미널에서 종료한다.
+
+Windows 배너는 OS 알림 설정과 앱 등록 상태에 따라 표시된다. 설치 후 처음 실행하면 Amatta가 시작 메뉴 바로가기에 알림 클릭 식별자를 등록한다. [설치본 검증 기록](docs/TECHNICAL_VALIDATION.md#4단계-windows-설치-및-배포본-검증) · [Electron Windows 알림 조건](https://www.electronjs.org/docs/latest/tutorial/notifications#windows)
 
 ## 수집기 실행
 
-저장소 루트의 PowerShell에서 실행한다.
+수집기를 앱과 독립적으로 운영할 때 저장소 루트의 PowerShell에서 실행한다.
 
 ```powershell
 $collectorDir = Join-Path $env:LOCALAPPDATA 'Amatta'
@@ -14,6 +91,8 @@ node .\src\main\collector.mjs $connectionFile live
 ```
 
 수집기는 사용자 디렉터리의 연결 파일에 임시 포트와 인증 토큰을 쓴다. Codex를 연동할 때는 같은 연결 파일을 가리키는 Hook을 설정하고 신뢰 여부를 검토한다. 기존 설정이 있는 프로젝트의 병합 방법, 테스트 프로젝트 설정, 연동 해제 절차는 [실환경 검증 절차](docs/TECHNICAL_VALIDATION.md#신뢰한-실제-cli에서-이어서-검증하는-방법)에 있다.
+
+별도 연결 파일을 쓰는 경우 데스크톱용 PowerShell에서 `$env:AMATTA_CONNECTION_FILE`을 그 절대 경로로 설정한 후 창을 연다. 수집기와 연결되지 않으면 화면에서 원인을 확인할 수 있으며, 수집기를 시작하거나 연결 파일을 복구하면 자동으로 다시 조회한다. 1단계 버전의 수집기에 연결하면 프로젝트 가명과 턴별 마지막 관측이 표시된다.
 
 ## 상태 확인
 
@@ -36,6 +115,10 @@ $state.sessions | ConvertTo-Json -Depth 10
 ```powershell
 node --test
 node .\scripts\codex\verify.mjs
+npm.cmd run verify:desktop
+npm.cmd run verify:desktop -- --renderer-only
+node ./scripts/verify-dashboard.mjs --packaged ./release/win-unpacked/Amatta.exe
+node ./scripts/codex/measure.mjs
 ```
 
-첫 명령은 상태 전이와 가명 처리한 0단계 실수신 기록의 재생을 검증한다. 둘째 명령은 합성 Hook을 기존 전달기와 HTTP 수집기에 보내 상태 조회까지 검사한다. 두 명령 모두 Codex 로그인이나 Hook 설정 없이 실행할 수 있다.
+단위 테스트는 상태 전이와 실수신 기록 재생, 수집기 수명, 알림 정책·트레이 동작을 검사한다. 루프백 검증은 합성 Hook을 실제 전달기와 HTTP 수집기에 보낸다. 화면 검증의 기본 모드는 임시 프로필로 Electron을 연다. `--renderer-only`는 Windows Edge 또는 Chrome에서 같은 화면 번들과 테스트용 연결을 사용한다. 모두 Codex 로그인이나 Hook 설정 없이 실행할 수 있다.

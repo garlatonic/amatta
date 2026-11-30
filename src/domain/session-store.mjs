@@ -5,6 +5,7 @@ const requestKinds = new Map([
   ['input-request', 'input'],
 ]);
 const lifecycleKinds = new Set(['session-start', 'session-end']);
+const recentActivityLimit = 30;
 
 function orderTime(event) {
   return Date.parse(event.sourceAt ?? event.forwardedAt ?? event.receivedAt);
@@ -148,7 +149,7 @@ function summary(session, now, staleAfterMs) {
   if (last) freshness = now - Date.parse(lastObservedAt) >= staleAfterMs ? 'stale' : 'recent';
   return {
     toolId: session.toolId, sessionNamespace: session.sessionNamespace,
-    nativeSessionId: session.nativeSessionId, projectRef: session.projectRef,
+    nativeSessionId: session.nativeSessionId, projectRef: session.project?.ref,
     channels: [...session.channels], currentTurnId: session.current?.nativeTurnId ?? null,
     execution: session.execution, ...scopeAttention(session.current, last),
     freshness, lastObservedAt, lastReceivedAt: session.lastReceivedAt, lastObservation: last,
@@ -229,8 +230,11 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
   const sessions = new Map();
   let sequence = 0;
 
-  /** @param {import('./observation.mjs').Observation} event */
-  function apply(event) {
+  /**
+   * @param {import('./observation.mjs').Observation} event
+   * @param {{projectPath?: string, onApplied?: Function}} options Display metadata and an optional live observer.
+   */
+  function apply(event, { projectPath, onApplied } = {}) {
     if ((event.kind === 'approval-request' || event.kind === 'input-request' || event.kind === 'request-resolved')
         && !event.nativeRequestId) throw new TypeError('Explicit request evidence requires nativeRequestId');
     const sessionNamespace = event.sessionNamespace ?? event.channel;
@@ -240,7 +244,7 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
         toolId: event.toolId, sessionNamespace, nativeSessionId: event.nativeSessionId,
         channels: new Set(), scopes: new Map(), seen: new Set(),
         requestScopes: new Map(), unscopedResolutions: new Set(),
-        current: null, execution: 'unknown', lastObservation: null, lastReceivedAt: null,
+        current: null, execution: 'unknown', lastObservation: null, lastReceivedAt: null, recentActivity: [],
       });
     }
     const session = sessions.get(key);
@@ -254,9 +258,15 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
       }
       disposition = 'historical';
       scope = observeRequest(session, scope, observation);
+      const project = !event.agentId && event.projectRef
+        ? { ref: event.projectRef, path: projectPath, time: orderTime(event) }
+        : undefined;
       if (!event.agentId && lifecycleKinds.has(event.kind)) {
         if (observeLifecycle(session, scope, observation)) disposition = 'applied';
       } else {
+        // If a turn's start arrives late, its newer activity already carries
+        // the latest observed working directory for that turn.
+        if (project && (!scope.project || project.time >= scope.project.time)) scope.project = project;
         const last = scope.lastObservation;
         // A turn's late initial submit must not undo a stop or later tool activity.
         const turnStart = event.kind === 'prompt-submit' && !!scope.nativeTurnId;
@@ -276,8 +286,16 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
           disposition = 'applied';
         }
       }
-      if (event.projectRef && (disposition === 'applied' || !session.projectRef)) {
-        session.projectRef = event.projectRef;
+      if (disposition === 'applied') {
+        session.project = session.current?.project ?? project ?? session.project;
+      }
+      session.recentActivity.unshift({ ...observation, disposition });
+      if (session.recentActivity.length > recentActivityLimit) session.recentActivity.pop();
+      // A delayed resume or initial prompt can select existing evidence. Only
+      // publish when this receipt itself became the current parent's evidence.
+      if (onApplied && disposition === 'applied' && !event.agentId && session.lastObservation === observation) {
+        const request = scope.requests.get(event.nativeRequestId ?? observation.sequence);
+        onApplied({ ...observation }, { sessionNamespace, projectPath: session.project?.path, waiting: request?.waiting });
       }
     }
     return {
@@ -285,7 +303,7 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
     };
   }
 
-  function snapshot({ now = Date.now() } = {}) {
+  function snapshot({ now = Date.now(), desktop = false } = {}) {
     return [...sessions.values()].map(session => {
       const turns = [];
       const requests = [];
@@ -300,7 +318,12 @@ export function createSessionStore({ staleAfterMs = 5 * 60_000 } = {}) {
         if (scope.nativeTurnId) turns.push(entry);
         else unassigned.push(entry);
       }
-      return structuredClone({ ...summary(session, now, staleAfterMs), turns, unassigned, requests });
+      const view = { ...summary(session, now, staleAfterMs), turns, unassigned, requests };
+      if (desktop) {
+        if (session.project?.path) view.projectPath = session.project.path;
+        view.recentActivity = session.recentActivity;
+      }
+      return structuredClone(view);
     });
   }
   return { apply, snapshot };

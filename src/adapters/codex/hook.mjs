@@ -11,6 +11,7 @@ const kinds = new Map([
 ]);
 
 export const hookEvents = [...kinds.keys()];
+export const codexDisplayName = 'Codex CLI';
 
 // Scope of the observed CLI integration. This describes the adapter, not a running session.
 export const codexHookCapabilities = {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Dice5, ImagePlus, PanelTop, PawPrint, RefreshCw, RotateCcw } from 'lucide-react';
+import { Dice5, ImagePlus, MonitorUp, PanelTop, PawPrint, RefreshCw, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import PetSprite from './PetSprite';
@@ -13,6 +13,8 @@ export default function WidgetAppearanceSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [locationFeedback, setLocationFeedback] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
 
@@ -27,6 +29,19 @@ export default function WidgetAppearanceSettings() {
     });
     return () => { current = false; mounted.current = false; };
   }, [attempt]);
+
+  async function showOnPrimary() {
+    setLocating(true);
+    setLocationFeedback('');
+    try {
+      await window.amatta.showWidgetOnPrimary();
+      if (mounted.current) setLocationFeedback('주 화면 상단 중앙에 표시했습니다.');
+    } catch {
+      if (mounted.current) setLocationFeedback('위젯을 표시하지 못했습니다. 다시 시도하세요.');
+    } finally {
+      if (mounted.current) setLocating(false);
+    }
+  }
 
   async function change(
     prepare: () => Partial<WidgetAppearance> | Promise<Partial<WidgetAppearance>>,
@@ -62,6 +77,12 @@ export default function WidgetAppearanceSettings() {
         <ToggleGroupItem value="simple"><PanelTop aria-hidden="true" />심플형</ToggleGroupItem>
         <ToggleGroupItem value="character"><PawPrint aria-hidden="true" />캐릭터형</ToggleGroupItem>
       </ToggleGroup>}
+    </div>
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" size="sm" disabled={locating || busy} onClick={showOnPrimary}>
+        <MonitorUp aria-hidden="true" />주 화면에 위젯 표시
+      </Button>
+      <span role="status" className="text-xs text-muted-foreground">{locationFeedback}</span>
     </div>
     {!appearance && !error && <p role="status" className="mt-3 text-sm text-muted-foreground">위젯 모양을 읽는 중입니다.</p>}
     {appearance?.mode === 'character' && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">

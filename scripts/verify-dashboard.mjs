@@ -120,9 +120,21 @@ async function verifySidebar(page, sessionId) {
     sidebar.getByRole('button', { name: '사이드바 접기' }).click(),
   ]);
   await page.waitForFunction(() => document.querySelector('.session-sidebar').getBoundingClientRect().width <= 60);
-  const railWidth = (await sidebar.boundingBox()).width;
+  const rail = await sidebar.boundingBox();
+  const railWidth = rail.width;
   assert.ok(railWidth > 0 && Math.abs((await main.boundingBox()).width - mainWidth - expandedWidth + railWidth) <= 1,
     '접힌 레일 옆에서 본문이 확보한 너비만큼 넓어집니다.');
+  for (const button of [toggle, sessions, settings]) {
+    const target = await button.boundingBox();
+    const icon = await button.locator('svg').boundingBox();
+    const targetX = target.x + target.width / 2;
+    const iconX = icon.x + icon.width / 2;
+    const iconY = icon.y + icon.height / 2;
+    const label = await button.getAttribute('aria-label');
+    assert.ok(Math.abs(targetX - rail.x - railWidth / 2) <= 1, label + ' 버튼이 레일 중앙에 있어야 합니다.');
+    assert.ok(Math.abs(iconX - targetX) <= 1 && Math.abs(iconY - target.y - target.height / 2) <= 1,
+      label + ' 아이콘이 버튼 중앙에 있어야 합니다.');
+  }
   assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
   assert.equal(await capabilities.getAttribute('aria-expanded'), 'true', '열어 둔 상세 내용이 유지됩니다.');
   await detail.getByText(sessionId, { exact: true }).waitFor();
@@ -325,6 +337,14 @@ async function waitForBridgeState(read, matches, description) {
     await delay(80);
   } while (performance.now() < deadline);
   assert.fail(description);
+}
+
+async function verifyWidgetOnPrimary(dashboard) {
+  await waitForBridgeState(dashboard.widgetVisible, visible => visible, '주 화면에 위젯이 표시되어야 합니다.');
+  const area = await dashboard.primaryWorkArea();
+  const bounds = await dashboard.widgetBounds();
+  assert.ok(Math.abs(bounds.x + bounds.width / 2 - area.x - area.width / 2) <= 1 &&
+    Math.abs(bounds.y - area.y - 8) <= 1, '위젯은 주 모니터 작업 영역의 상단 중앙에 있어야 합니다.');
 }
 
 async function verifyStars(pet, color) {
@@ -705,6 +725,10 @@ async function launchElectron(connectionFile, profile) {
       nativeThemeIsDark: () => application.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors),
       widgetVisible: () => application.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget')).isVisible()),
+      closeWidget: () => application.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget')).close();
+      }),
+      primaryWorkArea: () => application.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea),
       widgetLimits: () => application.evaluate(({ BrowserWindow }) => {
         const top = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget'));
         return [top.getMinimumSize(), top.getMaximumSize()];
@@ -804,6 +828,7 @@ async function verify() {
     let { page } = dashboard;
     await page.getByRole('heading', { name: '수집기에 연결할 수 없습니다' }).waitFor();
     await dashboard.widget.getByRole('button', { name: '수집기 연결 미확인 · 대시보드 열기' }).waitFor();
+    if (!rendererOnly) await verifyWidgetOnPrimary(dashboard);
     await summaryIndicator(page, '관측 중인 세션 미확인').waitFor();
     await summaryIndicator(page, '확인 필요 미확인').waitFor();
     await page.getByRole('button', { name: '다시 연결' }).click();
@@ -993,6 +1018,9 @@ async function verify() {
     stage = '같은 ID를 가진 Codex·Claude Code 세션의 도구 필터와 상세';
     await verifyToolFilter(dashboard, connection, working);
     if (!rendererOnly) {
+      stage = '위젯을 닫은 뒤 재시작';
+      await dashboard.closeWidget();
+      await waitForBridgeState(dashboard.widgetVisible, visible => !visible, '닫은 위젯은 숨겨져야 합니다.');
       stage = '전용 프로필에서 앱 자체 수집기 시작·종료와 두 번째 실행';
       await dashboard.close();
       dashboard = null;
@@ -1005,6 +1033,14 @@ async function verify() {
       await dashboard.page.locator('#session-detail').getByText(working.id, { exact: true }).waitFor();
       await dashboard.closeWindow();
       await dashboard.reopenWindow();
+      stage = '설정에서 숨긴 위젯을 주 모니터로 복구';
+      await dashboard.page.getByRole('button', { name: '설정', exact: true }).click();
+      const showWidget = dashboard.page.getByRole('button', { name: '주 화면에 위젯 표시', exact: true });
+      await showWidget.waitFor();
+      assert.equal(await dashboard.widgetVisible(), false, '재실행하거나 설정을 열어도 사용자가 숨긴 위젯은 숨김 상태를 유지합니다.');
+      await showWidget.click();
+      await verifyWidgetOnPrimary(dashboard);
+      await verifyWidgetSize(dashboard, 152, 116);
       await dashboard.close();
       dashboard = null;
       await assert.rejects(stat(ownedConnection), { code: 'ENOENT' });
@@ -1025,6 +1061,10 @@ async function verify() {
       await dashboard.page.getByRole('button', { name: '설정 다시 읽기' }).click();
       await dashboard.page.getByRole('switch', { name: '전체 알림 일시 정지', checked: true }).waitFor();
       assert.equal(await dashboard.widgetVisible(), false, '설정 재조회만으로 숨긴 위젯을 다시 표시하지 않습니다.');
+      await dashboard.close();
+      dashboard = null;
+      dashboard = await launch(connection, profile);
+      await verifyWidgetOnPrimary(dashboard);
     }
     console.log(label + ' 통과 · 연결 복구, 사이드바 애니메이션·레일 탐색·본문 유지, 위젯·세션 이동, 캐릭터 생성·가져오기·복원, 기본·미열람 반복 모션, 세션별 열람·동작 줄이기, 설정 저장 및 재실행, 단건 상세·보관 한도 표시');
   } catch (error) {

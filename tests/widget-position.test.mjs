@@ -53,6 +53,12 @@ test('위치와 다른 설정의 동시 저장을 보존하고 재실행·이전
     await assert.rejects(store.writeWidgetPosition(invalid));
   }
   assert.deepEqual(await store.readWidgetPosition(), position);
+  await Promise.all([restarted.showWidgetOnPrimary(), restarted.writeTheme('dark')]);
+  const restored = createSettingsStore(file);
+  assert.equal(await restored.readWidgetVisible(), true);
+  assert.equal(await restored.readWidgetPosition(), null);
+  assert.equal(await restored.readTheme(), 'dark');
+  assert.equal((await restored.read()).paused, true);
   await writeFile(file, JSON.stringify({ widgetPosition: { ...position, x: '56' }, paused: true }));
   assert.equal(await restarted.readWidgetPosition(), null);
   assert.equal((await restarted.read()).paused, true);

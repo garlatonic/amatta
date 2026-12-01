@@ -270,6 +270,20 @@ async function start() {
     return preference;
   });
   handle(dashboardPage, 'amatta:read-widget-appearance', 0, settings.readWidgetAppearance);
+  handle(dashboardPage, 'amatta:show-widget-on-primary', 0, async () => {
+    drag = null;
+    await settings.showWidgetOnPrimary();
+    widgetVisible = true;
+    widgetPosition = null;
+    if (quitting) return;
+    widget.setBounds(restoreWidgetBounds(screen, appearance.mode, null));
+    updateTray();
+    if (widget.webContents.isCrashed()) await widget.loadFile(pageFile, { query: { view: 'widget' } });
+    if (!quitting && widgetVisible) {
+      widget.showInactive();
+      widget.moveTop();
+    }
+  });
   handle(dashboardPage, 'amatta:copy-character-prompt', 1, prompt =>
     copyCharacterPrompt(prompt, text => clipboard.writeText(text)));
   handle(dashboardPage, 'amatta:write-widget-appearance', 1, async changes => {

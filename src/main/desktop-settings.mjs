@@ -137,6 +137,9 @@ export function createSettingsStore(file) {
     if (typeof visible !== 'boolean') throw new Error('위젯 표시 설정 값이 올바르지 않습니다.');
     return (await save({ widgetVisible: visible })).widgetVisible;
   }
+  async function showWidgetOnPrimary() {
+    await save({ widgetVisible: true, widgetPosition: null });
+  }
   async function readTheme() {
     await pending;
     const { theme } = await load();
@@ -176,7 +179,7 @@ export function createSettingsStore(file) {
     });
   }
   return {
-    read, write, update: write, readWidgetVisible, writeWidgetVisible, readWidgetPosition, writeWidgetPosition,
+    read, write, update: write, readWidgetVisible, writeWidgetVisible, showWidgetOnPrimary, readWidgetPosition, writeWidgetPosition,
     readWidgetAppearance, writeWidgetAppearance, readTheme, writeTheme,
   };
 }

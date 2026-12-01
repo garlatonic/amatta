@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('amatta', {
   readTheme: () => ipcRenderer.invoke('amatta:read-theme'),
   writeTheme: value => ipcRenderer.invoke('amatta:write-theme', value),
   readWidgetAppearance: () => ipcRenderer.invoke('amatta:read-widget-appearance'),
+  showWidgetOnPrimary: () => ipcRenderer.invoke('amatta:show-widget-on-primary'),
   copyCharacterPrompt: prompt => ipcRenderer.invoke('amatta:copy-character-prompt', prompt),
   writeWidgetAppearance: changes => ipcRenderer.invoke('amatta:write-widget-appearance', changes),
   copyProjectPath: identity => ipcRenderer.invoke('amatta:copy-project-path', identity),

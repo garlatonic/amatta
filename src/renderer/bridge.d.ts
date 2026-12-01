@@ -11,6 +11,7 @@ declare global {
       writeTheme(value: ThemePreference): Promise<ThemePreference>;
       writeSettings(settings: Partial<NotificationSettings>): Promise<NotificationSettings>;
       readWidgetAppearance(): Promise<WidgetAppearance>;
+      showWidgetOnPrimary(): Promise<void>;
       copyCharacterPrompt(prompt: string): Promise<void>;
       writeWidgetAppearance(changes: Partial<WidgetAppearance>): Promise<WidgetAppearance>;
       onSettingsChanged(listener: (value: NotificationSettings) => void): () => void;

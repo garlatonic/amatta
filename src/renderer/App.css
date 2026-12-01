@@ -26,7 +26,13 @@
   color: var(--sidebar-foreground);
   border-right: 1px solid var(--sidebar-border);
 }
-.desktop-shell[data-sidebar="closed"] .session-sidebar { max-width: 60px; padding-inline: 10px; }
+.desktop-shell[data-sidebar="closed"] .session-sidebar {
+  --rail-width: 60px;
+  --rail-inset: 10px;
+  --rail-content: calc(var(--rail-width) - 2 * var(--rail-inset) - 1px);
+  max-width: var(--rail-width);
+  padding-inline: var(--rail-inset);
+}
 .sidebar-brand, .sidebar-title, .context-row, .session-name-line, .shell-connection,
 .shell-summary, .context-title, .wordmark, .session-event, .session-age {
   display: flex;
@@ -36,6 +42,7 @@
 .wordmark { max-width: calc(100% - 31px); overflow: clip; gap: var(--icon-gap); color: var(--foreground); font-weight: 650; letter-spacing: -.06em; }
 .brand-symbol { display: grid; flex: none; place-items: center; width: var(--icon-track); height: var(--icon-track); border-radius: 7px; color: var(--background); background: var(--foreground); }
 .desktop-shell .sidebar-trigger { position: absolute; inset-inline-end: 4px; width: 31px; height: 31px; color: var(--muted-foreground); }
+.desktop-shell[data-sidebar="closed"] .sidebar-trigger { inset-inline-end: 0; width: var(--rail-content); }
 .sidebar-navigation { padding-top: 5px; }
 .desktop-shell .shell-navigation-item {
   display: grid;
@@ -46,6 +53,12 @@
   padding: 0 var(--item-inset);
   text-align: left;
   border-radius: 8px;
+  transition-property: color, background-color, box-shadow;
+}
+.desktop-shell[data-sidebar="closed"] .shell-navigation-item {
+  grid-template-columns: var(--rail-content) minmax(0, 1fr);
+  column-gap: 0;
+  padding-inline: 0;
 }
 .shell-navigation-item > svg, .session-project-icon, .sidebar-footer .connection-indicator { justify-self: center; }
 .shell-navigation-item > span { overflow: hidden; white-space: nowrap; }

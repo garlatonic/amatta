@@ -159,6 +159,7 @@ export async function launchRenderer(connectionFile, profile, root) {
         return next;
       },
       'amatta:read-widget-appearance': settings.readWidgetAppearance,
+      'amatta:show-widget-on-primary': settings.showWidgetOnPrimary,
       'amatta:copy-character-prompt': prompt => copyCharacterPrompt(prompt, text => writes.push(text)),
       'amatta:write-widget-appearance': async changes => {
         appearance = await settings.writeWidgetAppearance(changes);

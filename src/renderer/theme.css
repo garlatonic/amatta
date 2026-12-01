@@ -37,9 +37,9 @@
   --review: #2d673e;
   --review-bg: #e9f6e5;
   --review-border: #abcda6;
-  --working: #315e4f;
-  --working-bg: #e6eee9;
-  --working-border: #d5e2da;
+  --attention-dot: #bc8b00;
+  --review-dot: #42934e;
+  --working-dot: #248486;
   --connection-unknown: #a07c52;
   --connection-active: #53826a;
   --radius: 0.625rem;
@@ -71,9 +71,9 @@
     --review: #abe09d;
     --review-bg: #20372e;
     --review-border: #497252;
-    --working: #a0d8bb;
-    --working-bg: #24372f;
-    --working-border: #405c4d;
+    --attention-dot: #ecc04b;
+    --review-dot: #7bcf86;
+    --working-dot: #69c3c4;
     --connection-unknown: #c49c69;
     --connection-active: #82c49d;
   }

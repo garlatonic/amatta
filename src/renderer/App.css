@@ -115,11 +115,12 @@
 .session-time { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .session-path, .session-identity { color: var(--muted-foreground); }
 .session-event { min-width: 0; gap: 6px; margin-top: 2px; color: var(--muted-foreground); }
-.desktop-shell .session-badge { flex: none; max-width: 70%; border-radius: 5px; border-color: var(--sidebar-border); }
+.session-badge [data-status-dot] { flex: none; width: 8px; height: 8px; border-radius: 50%; background-color: var(--muted-foreground); }
+.session-badge [data-status-dot="attention"] { background-color: var(--attention-dot); }
+.session-badge [data-status-dot="review"] { background-color: var(--review-dot); }
+.session-badge [data-status-dot="working"] { background-color: var(--working-dot); }
 .desktop-shell .tone-attention { color: var(--attention); background: var(--attention-bg); border-color: var(--attention-border); }
 .desktop-shell .tone-review { color: var(--review); background: var(--review-bg); border-color: var(--review-border); }
-.desktop-shell .tone-working { color: var(--working); background: var(--working-bg); border-color: var(--working-border); }
-.desktop-shell .tone-neutral { color: var(--muted-foreground); background: var(--sidebar); }
 .session-age { gap: 4px; color: var(--attention); }
 .sidebar-notice { padding-block: .5rem; color: var(--muted-foreground); }
 .sidebar-footer { flex: none; padding-bottom: 13px; }

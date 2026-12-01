@@ -158,7 +158,9 @@ function SessionRow({ session, capabilities, selected, onSelect }: {
       {tool} <span aria-hidden="true">·</span> <code>{shortId(session.nativeSessionId)}</code>
     </span>
     <span className="session-event text-xs">
-      <Badge variant="outline" className={'session-badge tone-' + tone} title={session.statusText}>{badge}</Badge>
+      <Badge variant="outline" className="session-badge max-w-[70%] gap-1.5 bg-background" title={badge}>
+        <span data-status-dot={tone} aria-hidden="true" />{badge}
+      </Badge>
       {activityDetail && <span className="truncate" title={activity}>{activityDetail}</span>}
     </span>
     {session.freshness === 'unverified' && <span className="session-age text-xs"><Clock3 size={12} aria-hidden="true" />상태 기록 없음</span>}

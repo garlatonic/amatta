@@ -60,6 +60,32 @@ async function verifySignalColor(locator, expected) {
     `${locator}의 표시 색상은 ${expected}여야 합니다. 실제 값은 ${color}입니다.`);
 }
 
+async function verifySessionBadge(row, label, dotColorToken) {
+  const badge = row.locator('.session-badge').filter({ hasText: label });
+  const dot = badge.locator('[data-status-dot][aria-hidden="true"]');
+  await dot.waitFor();
+  assert.equal(await badge.innerText(), label);
+  const colors = await dot.evaluate(async (point, dotToken) => {
+    const badge = point.closest('.session-badge');
+    const transitions = badge.getAnimations().filter(animation => animation instanceof CSSTransition);
+    await Promise.all(transitions.map(transition => transition.finished));
+    const base = getComputedStyle(badge);
+    const dotStyle = getComputedStyle(point);
+    // CSS variables can use hex values while computed colors are returned as RGB.
+    const canvas = document.createElement('canvas').getContext('2d');
+    const normalize = value => {
+      if (!value.trim()) throw new Error('배지 테마 색상이 설정되지 않았습니다.');
+      canvas.fillStyle = value;
+      return canvas.fillStyle;
+    };
+    return [
+      [base.color, '--foreground'], [base.backgroundColor, '--background'],
+      [base.borderTopColor, '--border'], [dotStyle.backgroundColor, dotToken],
+    ].map(([actual, token]) => [normalize(actual), normalize(base.getPropertyValue(token)), token]);
+  }, dotColorToken);
+  for (const [actual, expected, token] of colors) assert.equal(actual, expected, label + ' ' + token);
+}
+
 async function verifySummaryTooltips(page) {
   await page.locator('#session-detail').focus();
   await page.getByRole('tooltip').waitFor({ state: 'hidden' });
@@ -231,6 +257,7 @@ async function verifyToolFilter({ page, widget }, connection, working) {
   const detail = page.locator('#session-detail');
   await filter.getByRole('radio', { name: 'Claude Code', exact: true }).click();
   await detail.getByRole('note').getByText('입력 요청', { exact: true }).waitFor();
+  await verifySessionBadge(page.locator('button[data-tool-id="claude-code"]'), '입력 요청', '--attention-dot');
   assert.deepEqual(await page.locator('button[data-session-id]').evaluateAll(rows => rows.map(row => row.dataset.toolId)), ['claude-code']);
   await filter.getByRole('radio', { name: 'Codex CLI', exact: true }).click();
   await page.locator('button[data-tool-id="codex"][data-session-id="' + working.id + '"]').click();
@@ -498,6 +525,8 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await page.evaluate(() => window.amatta.writeWidgetAppearance({ mode: 'simple' }));
   await verifySignalColor(summaryIndicator(page, '확인 필요 2개'), 'amber');
   await verifySignalColor(widget.getByText('확인 필요 2', { exact: true }), 'amber');
+  await verifySessionBadge(page.locator('button[data-session-id="' + approval.id + '"]'), '승인 요청', '--attention-dot');
+  await verifySessionBadge(page.locator('button[data-session-id="' + working.id + '"]'), '응답 종료 신호', '--review-dot');
   await page.evaluate(() => window.amatta.writeTheme('light'));
   await verifyThemeApplied(dashboard, 'light');
   await sendHook(connection, approval, 'Interrupt', { turn_id: 'turn-a' });
@@ -513,7 +542,7 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await pet.locator('[data-widget-speech]').waitFor({ state: 'detached' });
   await verifyMotionCycle(widget, 'idle', 4000);
   await verifySignalColor(detail.getByRole('note').getByText('응답 종료 신호', { exact: true }), 'green');
-  await verifySignalColor(page.locator('button[data-session-id="' + working.id + '"]').getByText('응답 종료 신호', { exact: true }), 'green');
+  await verifySessionBadge(page.locator('button[data-session-id="' + working.id + '"]'), '응답 종료 신호', '--review-dot');
 
   const selected = await page.evaluate(async id => {
     const state = await window.amatta.readState();
@@ -970,7 +999,9 @@ async function verify() {
     await row(approval).click();
     const detail = page.locator('#session-detail');
     await verifySignalColor(detail.getByRole('note').getByText('승인 요청', { exact: true }), 'amber');
-    await verifySignalColor(row(approval).getByText('승인 요청', { exact: true }), 'amber');
+    await verifySessionBadge(row(approval), '승인 요청', '--attention-dot');
+    await verifySessionBadge(row(working), '작업 중', '--working-dot');
+    await verifySessionBadge(row(ended), '세션 종료', '--muted-foreground');
     await firstFont(detail.getByRole('heading', { name: 'Orchard', exact: true }));
     await firstFont(page.getByLabel('세션 필터').getByRole('radio', { name: '전체', exact: true }));
     if (rendererOnly) await verifyKoreanGlyphs(page);
@@ -983,6 +1014,7 @@ async function verify() {
     await assertAligned(page, sidebarLabels);
     await assertAligned(page, rowLabels);
     await screenshot(page, 'sessions');
+    if (screenshotDir) await screenshot(page, 'session-badges', { clip: await page.locator('.sidebar-rows').boundingBox(), scale: 'css' });
     await dashboard.resize(800, 600);
     await page.waitForFunction(() => innerWidth <= 810);
     await assertAligned(page, contentEdges);

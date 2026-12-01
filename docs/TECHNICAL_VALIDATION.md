@@ -256,6 +256,15 @@ Windows Electron에서 두 위젯 모드에 포인터 입력을 보내 실제 �
 
 Windows Electron 45.5에서 라이트·다크·시스템 선택 순서, 두 창의 테마 전환 및 다크 말풍선을 확인했다. 앱을 다시 실행했을 때 다크 선택과 위젯 좌표·크기가 복원됐다. Edge 검증 호스트에서 시스템 색상을 변경하자 시스템을 선택한 대시보드와 위젯이 함께 전환됐다. [다크 테마 설정](desktop-settings-dark.png)
 
+### 펫·테마 변경 후 설치 파일 점검 · 2026-12-01
+
+Windows x64에서 `npm.cmd run package:win`으로 만든 `Amatta-Setup-0.2.0-x64.exe`는 123,610,552바이트다. 이 파일의 SHA-256은 `028146BCC9E91B583B4F579DE0690F2B84D661351AD31FB27D5F337951E5CA7D`다. Authenticode 상태는 `NotSigned`이며, Microsoft Defender의 파일 지정 검사에서 위협 탐지는 0건이었다.
+
+- **배포 구성** — 4,023바이트 여우 시트가 기본 빌드에서 인라인 처리되어 패키지의 별도 PNG 검사에 실패했다. 시트를 독립 PNG로 묶어 다시 빌드했다. 최종 NSIS에 담긴 실행 파일, `app.asar`, 외부 CLI 리소스 11개를 꺼내 `win-unpacked`의 대응 파일과 SHA-256이 일치함을 확인했다.
+- **기능** — 단위 테스트 77건, Codex 합성 Hook 8종·47건, Claude Code와 Codex의 혼합 세션 검증이 통과했다. `verify:package`가 배포 파일의 두 Hook 관리자로 임시 프로젝트에 설정을 설치하고, 이벤트를 수신한 뒤 원래 설정을 복원했다.
+- **의존성** — 같은 날 공식 npm 레지스트리를 대상으로 실행한 전체 `npm audit`와 `npm audit --omit=dev`에서 보고된 취약점은 각각 0건이다. 설치 파일의 Electron 45.5.0은 Chromium 156.0.8078.109를 포함한다. Chrome은 같은 계열의 .114에서 Critical 등급 CVE-2026-134401의 수정을 공지했다. 이 Electron 빌드에 별도 패치가 포함됐는지, Amatta가 영향을 받는지는 미확인이다. 외부 배포 전에 Electron의 수정 상태를 다시 확인한다. [Electron 45.5.0](https://releases.electronjs.org/release/v45.5.0) · [Google 보안 공지](https://chromereleases.googleblog.com/2026/11/extended-stable-update-for-desktop_01590513949.html)
+- **권한 경계** — 루프백 수집기는 실행별 토큰을 요구하고, Electron은 격리된 렌더러와 창별 IPC 검사를 사용한다. 같은 Windows 계정에서 연결 파일을 읽을 수 있는 프로세스는 수집기에 접근할 수 있다. Hook 관리자는 기존 설정 내용을 임시 파일과 백업에 쓸 때 원본 NTFS 접근 제어 목록을 복제하지 않는다. 공유 폴더에서 파일에 별도로 제한한 읽기 권한이 있는 경우 자동 연동을 보류한다. [Hook 관리 코드](../scripts/shared/manage-hooks.mjs) · [Windows 파일 권한](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights)
+
 ## 4단계 Windows 설치 및 배포본 검증
 
 Windows x64에서 Electron 45.5.0과 electron-builder 26.18.0으로 사용자별 NSIS 설치 파일 `Amatta-Setup-0.2.0-x64.exe`를 생성했다. 프로젝트 설정과 사용자 Codex 홈을 분리한 임시 설치 경로에 설치했을 때 시작 메뉴에 `Amatta.lnk`가 등록됐다. 이 파일은 코드 서명되지 않은 로컬 빌드다.

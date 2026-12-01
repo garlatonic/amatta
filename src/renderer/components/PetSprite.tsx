@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { WidgetReaction } from '../types';
-import defaultSheet from '../assets/amatta-pet.png';
+import defaultSheet from '../assets/amatta-pet.png?no-inline';
 import { generatedCharacterSheet } from './character-image';
 import './Widget.css';
 

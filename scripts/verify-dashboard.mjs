@@ -95,6 +95,75 @@ async function assertAligned(page, selectors) {
     '왼쪽 기준선이 다릅니다. ' + selectors.map((selector, index) => selector + ' ' + positions[index]).join(', '));
 }
 
+async function verifySidebar(page, sessionId) {
+  const sidebar = page.getByLabel('세션 탐색');
+  const toggle = sidebar.locator('[data-sidebar-trigger]');
+  const sessions = sidebar.getByRole('button', { name: '세션', exact: true });
+  const settings = sidebar.getByRole('button', { name: '설정', exact: true });
+  const workingFilter = sidebar.getByRole('radio', { name: '작업 중' });
+  const detail = page.locator('#session-detail');
+  await workingFilter.click();
+  await detail.getByText(sessionId, { exact: true }).waitFor();
+  const capabilities = detail.getByRole('button', { name: '감지 지원 범위' });
+  await capabilities.click();
+  await page.locator('#workspace-content').evaluate(element => { element.scrollTop = 0; });
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const expandedWidth = (await sidebar.boundingBox()).width;
+  const main = page.getByRole('main');
+  const mainWidth = (await main.boundingBox()).width;
+  await Promise.all([
+    page.waitForFunction(({ expandedWidth, mainWidth }) => {
+      const width = document.querySelector('.session-sidebar').getBoundingClientRect().width;
+      return width > 70 && width < expandedWidth - 1 && document.querySelector('main').clientWidth > mainWidth + 1;
+    }, { expandedWidth, mainWidth }, { timeout: 5000 }),
+    sidebar.getByRole('button', { name: '사이드바 접기' }).click(),
+  ]);
+  await page.waitForFunction(() => document.querySelector('.session-sidebar').getBoundingClientRect().width <= 60);
+  const railWidth = (await sidebar.boundingBox()).width;
+  assert.ok(railWidth > 0 && Math.abs((await main.boundingBox()).width - mainWidth - expandedWidth + railWidth) <= 1,
+    '접힌 레일 옆에서 본문이 확보한 너비만큼 넓어집니다.');
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await capabilities.getAttribute('aria-expanded'), 'true', '열어 둔 상세 내용이 유지됩니다.');
+  await detail.getByText(sessionId, { exact: true }).waitFor();
+  await sidebar.getByRole('radio').first().waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await screenshot(page, 'sidebar-collapsed');
+
+  await toggle.press('Tab');
+  assert.ok(await sessions.evaluate(element => element === document.activeElement));
+  await page.keyboard.press('Tab');
+  assert.ok(await settings.evaluate(element => element === document.activeElement), '숨은 필터와 세션 행을 건너뜁니다.');
+  await page.keyboard.press('Enter');
+  await main.locator('#settings-title').waitFor();
+  await sidebar.getByRole('button', { name: '사이드바 열기' }).waitFor();
+  const content = page.locator('#workspace-content');
+  const scrollPosition = await content.evaluate(element => {
+    element.scrollTop = 64;
+    return element.scrollTop;
+  });
+  assert.ok(scrollPosition > 0, '설정 본문을 스크롤한 상태에서 검증합니다.');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    await toggle.press('Enter');
+    await main.locator('#settings-title').waitFor();
+    assert.equal((await sidebar.boundingBox()).width, expandedWidth, '동작 줄이기에서는 즉시 펼칩니다.');
+    assert.equal(await content.evaluate(element => element.scrollTop), scrollPosition, '펼쳐도 설정의 스크롤 위치가 유지됩니다.');
+    await toggle.press('Enter');
+    assert.equal((await sidebar.boundingBox()).width, railWidth, '동작 줄이기에서는 즉시 접습니다.');
+    assert.equal(await content.evaluate(element => element.scrollTop), scrollPosition, '접어도 설정의 스크롤 위치가 유지됩니다.');
+    await sessions.click();
+    await detail.getByText(sessionId, { exact: true }).waitFor();
+    await sidebar.getByRole('button', { name: '사이드바 열기' }).press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.ok(await workingFilter.isChecked(), '다시 열면 선택한 필터가 유지됩니다.');
+    await sidebar.getByRole('radio', { name: '전체' }).click();
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+}
+
 async function verifyDocumentFont(page) {
   const family = await firstFont(page.locator('body'));
   const samples = await page.evaluate(async name => {
@@ -804,13 +873,9 @@ async function verify() {
         '최소 창 너비에서 필터와 세션 상태 문구 전체를 표시');
     }
     await screenshot(page, 'compact');
-    await page.getByRole('button', { name: '사이드바 접기' }).click();
-    assert.equal(await row(approval).isVisible(), false);
-    await detail.getByRole('heading', { name: 'Orchard' }).waitFor();
-    const openSidebar = page.getByRole('button', { name: '사이드바 열기' });
-    await openSidebar.focus();
-    await openSidebar.press('Enter');
-    await row(approval).waitFor();
+    stage = '사이드바 접기 애니메이션·레일 탐색·본문 유지·동작 줄이기';
+    await verifySidebar(page, working.id);
+    await row(approval).click();
     await dashboard.resize(1280, 840);
     await page.waitForFunction(() => innerWidth > 1000);
     stage = '관측 요약의 접근 가능한 이름, 마우스 및 키보드 툴팁';
@@ -961,7 +1026,7 @@ async function verify() {
       await dashboard.page.getByRole('switch', { name: '전체 알림 일시 정지', checked: true }).waitFor();
       assert.equal(await dashboard.widgetVisible(), false, '설정 재조회만으로 숨긴 위젯을 다시 표시하지 않습니다.');
     }
-    console.log(label + ' 통과 · 연결 복구, 위젯·세션 이동, 캐릭터 생성·가져오기·복원, 기본·미열람 반복 모션, 세션별 열람·동작 줄이기, 설정 저장 및 재실행, 단건 상세·보관 한도 표시');
+    console.log(label + ' 통과 · 연결 복구, 사이드바 애니메이션·레일 탐색·본문 유지, 위젯·세션 이동, 캐릭터 생성·가져오기·복원, 기본·미열람 반복 모션, 세션별 열람·동작 줄이기, 설정 저장 및 재실행, 단건 상세·보관 한도 표시');
   } catch (error) {
     console.error(label + ' 검증 실패 구간', stage);
     throw error;

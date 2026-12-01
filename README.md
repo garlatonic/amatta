@@ -32,6 +32,12 @@ node $hookManager install $hookFile
 
 저장소에서 개발 버전을 실행할 때는 `$hookManager`를 이 저장소의 `scripts/codex/manage-hooks.mjs` 절대 경로로 지정한다. 기본 연결 파일은 `%LOCALAPPDATA%/Amatta/connection.json`이다. 별도 수집기를 사용하면 `install` 명령의 마지막 인수로 그 연결 파일을 지정하고 앱에도 같은 `AMATTA_CONNECTION_FILE`을 설정한다.
 
+**CMD에서 개발 버전을 쓰는 경우**에도 `npm.cmd start`는 앱과 수집기를 시작한다. **수집기 연결됨**인데 세션이 0개라면, 별도의 CMD 창에서 관찰할 프로젝트 폴더로 이동해 아래처럼 한 번 등록한다. 첫 번째 경로는 Amatta 소스를 둔 경로로 바꾼다. 등록한 Hook 명령은 PowerShell 문법을 사용한다.
+
+```bat
+node "C:\dev\amatta\scripts\codex\manage-hooks.mjs" install ".codex\hooks.json"
+```
+
 프로젝트에서 Codex를 열거나 재시작하고 `/hooks`에서 Amatta 전달 명령과 신뢰 상태를 확인한다. 검토한 Hook을 Codex에서 신뢰한 뒤 새 턴을 실행하면 대시보드에 세션이 나타난다. 종료 신호는 응답을 살펴볼 시점을, 승인 신호는 요청 발생을 알려 준다. 현재 승인 대기·해소 여부와 일반 질문의 입력 대기는 미확인으로 표시한다. [기능별 지원 범위](docs/TECHNICAL_VALIDATION.md)
 
 **연동 해제**는 연결한 프로젝트마다 아래 명령으로 수행한다. 앱도 삭제하려면 Hook 해제 후 트레이에서 **Amatta 종료**를 선택하고 Windows **설정 → 앱 → 설치된 앱 → Amatta**에서 제거한다.
@@ -76,6 +82,8 @@ Windows PowerShell과 Node.js 24.7.0에서 검증했다. 저장소 루트에서 
 1. PowerShell에서 처음 한 번 `npm.cmd ci`를 실행한다. Electron 45.5.0은 처음 실행할 때 Windows 바이너리를 준비하므로 캐시에 없는 환경에서는 이때 네트워크 연결이 필요하다.
 2. `npm.cmd start`를 실행하면 빌드 후 Amatta가 열린다. 앱이 루프백 수집기를 시작하며, 같은 연결 파일을 사용하는 수집기가 이미 있으면 재사용한다. 기본 연결 파일은 `%LOCALAPPDATA%\Amatta\connection.json`이다.
 3. 같은 연결 파일을 사용하는 프로젝트에서 신뢰한 Codex Hook이 실행되면 왼쪽 사이드바에 세션이 나타난다. **확인 필요**를 선택하면 요청 기록과 종료 신호를 검토할 수 있다.
+
+사이드바 상단의 **사이드바 접기**를 누르면 세션 목록이 접히면서 오른쪽 본문이 넓어진다. 왼쪽에 남은 아이콘으로 세션과 설정 사이를 오갈 수 있다. 다른 세션을 고르려면 왼쪽 맨 위의 **사이드바 열기**를 누른다. [사이드바 동작 미리보기](docs/desktop-sidebar.gif)
 
 ### 화면 테마
 

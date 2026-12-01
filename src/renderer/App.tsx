@@ -122,6 +122,17 @@ function ConnectionStatus({ state }: { state: DesktopState | null }) {
   </div>;
 }
 
+function SidebarPageButton({ icon: Icon, label, current, collapsed, onClick }: {
+  icon: LucideIcon; label: string; current: boolean; collapsed: boolean; onClick: () => void;
+}) {
+  return <Tooltip><TooltipTrigger asChild>
+    <Button type="button" variant="ghost" className="shell-navigation-item" aria-label={label}
+      aria-current={current ? 'page' : undefined} onClick={onClick}>
+      <Icon size={17} aria-hidden="true" /><span>{label}</span>
+    </Button>
+  </TooltipTrigger>{collapsed && <TooltipContent side="right">{label}</TooltipContent>}</Tooltip>;
+}
+
 function SessionRow({ session, capabilities, selected, onSelect }: {
   session: SessionSummary; capabilities: Capability[]; selected: boolean; onSelect: () => void;
 }) {
@@ -283,36 +294,28 @@ export default function App() {
     setFilter('all');
     setToolFilter('');
   }
-  function toggleSidebar() {
-    setSidebarOpen(!sidebarOpen);
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-sidebar-trigger]')?.focus());
-  }
   const sidebarAction = sidebarOpen ? '사이드바 접기' : '사이드바 열기';
   const SidebarIcon = sidebarOpen ? PanelLeftClose : PanelLeftOpen;
-  const sidebarToggle = <Tooltip><TooltipTrigger asChild>
-    <Button type="button" variant="ghost" size="icon" className="sidebar-trigger" aria-label={sidebarAction}
-      aria-controls="session-sidebar" aria-expanded={sidebarOpen} onClick={toggleSidebar} data-sidebar-trigger>
-      <SidebarIcon size={17} aria-hidden="true" />
-    </Button>
-  </TooltipTrigger><TooltipContent>{sidebarAction}</TooltipContent></Tooltip>;
 
   return <TooltipProvider delayDuration={400}><div className="desktop-shell" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
-    <aside className="session-sidebar" id="session-sidebar" aria-label="세션 탐색" hidden={!sidebarOpen}>
+    <aside className="session-sidebar" aria-label="세션 탐색">
       <header className="sidebar-brand">
-        <span className="wordmark text-xl"><span className="brand-symbol"><Terminal size={19} strokeWidth={2.1} aria-hidden="true" /></span><span>Amatta</span></span>
-        {sidebarOpen && sidebarToggle}
+        <span className="wordmark text-xl" aria-hidden={!sidebarOpen}><span className="brand-symbol"><Terminal size={19} strokeWidth={2.1} aria-hidden="true" /></span><span>Amatta</span></span>
+        <Tooltip><TooltipTrigger asChild>
+          <Button type="button" variant="ghost" size="icon" className="sidebar-trigger" aria-label={sidebarAction}
+            aria-controls="session-list" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)} data-sidebar-trigger>
+            <SidebarIcon size={17} aria-hidden="true" />
+          </Button>
+        </TooltipTrigger><TooltipContent side="right">{sidebarAction}</TooltipContent></Tooltip>
       </header>
       <div className="sidebar-navigation">
-        <Button type="button" variant="ghost" className="shell-navigation-item" onClick={() => {
+        <SidebarPageButton icon={Layers2} label="세션" current={page === 'sessions'} collapsed={!sidebarOpen} onClick={() => {
           setRequested(null);
           if (missingSelection) setSelectedKey(null);
           setPage('sessions');
-        }}
-          aria-current={page === 'sessions' ? 'page' : undefined}>
-          <Layers2 size={17} aria-hidden="true" /><span>세션</span>
-        </Button>
+        }} />
       </div>
-      <section className="sidebar-list" aria-labelledby="session-list-title">
+      <section className="sidebar-list" id="session-list" aria-labelledby="session-list-title" inert={!sidebarOpen}>
         <div className="sidebar-title text-xs">
           <h2 id="session-list-title">세션 목록 {connected && <span>{visible.length}</span>}</h2>
           {sessions.length > 0 && <span title="확인 필요 우선 · 최근 활동순">확인 필요 우선</span>}
@@ -344,16 +347,15 @@ export default function App() {
       </section>
       <footer className="sidebar-footer">
         <Separator />
-        <Button type="button" variant="ghost" className="shell-navigation-item" aria-current={page === 'settings' ? 'page' : undefined}
-          onClick={() => setPage('settings')}><Settings2 size={17} aria-hidden="true" /><span>설정</span></Button>
-        {sidebarOpen && <ConnectionStatus state={state} />}
+        <SidebarPageButton icon={Settings2} label="설정" current={page === 'settings'} collapsed={!sidebarOpen}
+          onClick={() => setPage('settings')} />
+        <div className="sidebar-status" aria-hidden={!sidebarOpen}><ConnectionStatus state={state} /></div>
       </footer>
     </aside>
     <main className="shell-main">
       <header className="shell-context">
         <div className="workspace-column context-row">
           <div className="context-title text-sm">
-            {!sidebarOpen && sidebarToggle}
             {page === 'settings' ? <><Settings2 size={15} aria-hidden="true" />설정</> :
               <><Activity size={15} aria-hidden="true" />세션{selected && <><ChevronRight size={13} aria-hidden="true" /><strong>세션 상세</strong></>}</>}
             {!sidebarOpen && <ConnectionStatus state={state} />}

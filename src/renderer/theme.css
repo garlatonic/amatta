@@ -34,6 +34,9 @@
   --attention: #7d4d12;
   --attention-bg: #faf0da;
   --attention-border: #e9dac1;
+  --review: #2d673e;
+  --review-bg: #e9f6e5;
+  --review-border: #abcda6;
   --working: #315e4f;
   --working-bg: #e6eee9;
   --working-border: #d5e2da;
@@ -65,6 +68,9 @@
     --attention: #f5cc80;
     --attention-bg: #392f20;
     --attention-border: #6c5531;
+    --review: #abe09d;
+    --review-bg: #20372e;
+    --review-border: #497252;
     --working: #a0d8bb;
     --working-bg: #24372f;
     --working-border: #405c4d;
@@ -94,6 +100,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-attention: var(--attention);
+  --color-review: var(--review);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);

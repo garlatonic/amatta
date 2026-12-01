@@ -117,6 +117,7 @@
 .session-event { min-width: 0; gap: 6px; margin-top: 2px; color: var(--muted-foreground); }
 .desktop-shell .session-badge { flex: none; max-width: 70%; border-radius: 5px; border-color: var(--sidebar-border); }
 .desktop-shell .tone-attention { color: var(--attention); background: var(--attention-bg); border-color: var(--attention-border); }
+.desktop-shell .tone-review { color: var(--review); background: var(--review-bg); border-color: var(--review-border); }
 .desktop-shell .tone-working { color: var(--working); background: var(--working-bg); border-color: var(--working-border); }
 .desktop-shell .tone-neutral { color: var(--muted-foreground); background: var(--sidebar); }
 .session-age { gap: 4px; color: var(--attention); }
@@ -147,11 +148,9 @@
   gap: 5px;
   padding-inline: 6px;
   border-radius: var(--radius-md);
-  color: var(--muted-foreground);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.summary-indicator[data-highlighted="true"] { color: var(--attention); }
 .summary-indicator:hover, .summary-indicator:focus-visible { background: var(--muted); }
 .summary-indicator:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .shell-summary .summary-divider { height: 14px; align-self: center; margin-inline: 3px; }

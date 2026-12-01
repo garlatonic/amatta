@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('amatta', {
   readSessionDetail: (identity, runId) => ipcRenderer.invoke('amatta:read-session-detail', identity, runId),
   readSettings: () => ipcRenderer.invoke('amatta:read-settings'),
   writeSettings: settings => ipcRenderer.invoke('amatta:write-settings', settings),
+  readLoginStart: () => ipcRenderer.invoke('amatta:read-login-start'),
+  writeLoginStart: enabled => ipcRenderer.invoke('amatta:write-login-start', enabled),
   readTheme: () => ipcRenderer.invoke('amatta:read-theme'),
   writeTheme: value => ipcRenderer.invoke('amatta:write-theme', value),
   readWidgetAppearance: () => ipcRenderer.invoke('amatta:read-widget-appearance'),

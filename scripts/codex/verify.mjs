@@ -72,7 +72,7 @@ async function checkState(connection, inputs) {
   assert.equal(sessionA.currentTurnId, 'turn-a');
   assert.equal(sessionA.execution, 'unknown');
   assert.equal(sessionA.lastObservation.kind, 'stop-signal');
-  assert.equal(sessionA.statusText, '응답 종료 신호 · 현재 진행 여부 미확인');
+  assert.equal(sessionA.statusText, '응답 종료 신호');
   assert.equal(sessionA.requests.length, 1);
   assert.equal(sessionA.requests[0].waiting, 'unknown');
   assert.equal(sessionA.requests[0].resolution, 'unknown');
@@ -203,7 +203,7 @@ async function verify() {
     assert.equal(record.sourceEvent, source.hook_event_name);
     assert.equal(record.kind, kinds[source.hook_event_name]);
     if (record.kind === 'approval-signal') {
-      assert.equal(record.state.session.statusText, '승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인');
+      assert.equal(record.state.session.statusText, '승인 요청');
     }
     assert.equal(record.nativeSessionId, source.session_id);
     assert.equal(record.nativeTurnId, source.turn_id);

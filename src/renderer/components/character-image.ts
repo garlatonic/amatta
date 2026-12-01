@@ -81,7 +81,7 @@ function drawCharacter(index: number) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 96;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('캐릭터를 그릴 수 없습니다.');
+  if (!context) throw new Error('캐릭터를 그리지 못했어요.');
   const top = Math.floor((24 - sprite.length) / 2);
   sprite.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
@@ -202,32 +202,35 @@ function imageMime(bytes: Uint8Array) {
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
   const header = String.fromCharCode(...bytes);
   if (header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') return 'image/webp';
-  throw new Error('PNG, JPG 또는 WebP 이미지 파일을 선택하세요.');
+  throw new Error('PNG, JPG 또는 WebP로 다시 저장하세요.');
 }
 
 export async function importCharacter(file: File) {
-  if (file.size > 8 * 1024 * 1024) throw new Error('8MB 이하의 이미지 파일을 선택하세요.');
-  const mime = imageMime(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
+  if (file.size > 8 * 1024 * 1024) throw new Error('파일 용량을 8MB 이하로 줄여 주세요.');
+  const readError = '파일을 읽지 못했어요. 이미지를 다시 선택하세요.';
+  const header = await file.slice(0, 12).arrayBuffer().catch(() => { throw new Error(readError); });
+  const mime = imageMime(new Uint8Array(header));
   const source = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('이미지를 읽을 수 없습니다.'));
-    reader.onerror = () => reject(new Error('이미지를 읽을 수 없습니다.'));
+    reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error(readError));
+    reader.onerror = () => reject(new Error(readError));
     reader.readAsDataURL(new Blob([file], { type: mime }));
   });
   const image = new Image();
   await new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
-    image.onerror = () => reject(new Error('이미지를 열 수 없습니다. 다른 파일을 선택하세요.'));
+    image.onerror = () => reject(new Error('이미지를 열지 못했어요. 다른 파일을 선택하세요.'));
     image.src = source;
   });
   const { naturalWidth: width, naturalHeight: height } = image;
-  if (!width || !height || width * height > 24_000_000) throw new Error('2400만 화소 이하의 이미지를 선택하세요.');
+  if (!width || !height) throw new Error('이미지 크기를 확인할 수 없어요. 다른 파일을 선택하세요.');
+  if (width * height > 24_000_000) throw new Error('해상도를 2,400만 화소 이하로 줄여 주세요.');
   const scale = Math.min(128 / width, 128 / height, 1);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('이미지를 변환할 수 없습니다.');
+  if (!context) throw new Error('이미지를 위젯 크기에 맞추지 못했어요.');
   context.imageSmoothingQuality = 'high';
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/png');

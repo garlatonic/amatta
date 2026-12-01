@@ -7,6 +7,8 @@ declare global {
       readState(): Promise<DesktopState>;
       readSessionDetail(identity: SessionIdentity, runId: string | null): Promise<Session | null>;
       readSettings(): Promise<NotificationSettings>;
+      readLoginStart(): Promise<boolean>;
+      writeLoginStart(enabled: boolean): Promise<boolean>;
       readTheme(): Promise<ThemePreference>;
       writeTheme(value: ThemePreference): Promise<ThemePreference>;
       writeSettings(settings: Partial<NotificationSettings>): Promise<NotificationSettings>;

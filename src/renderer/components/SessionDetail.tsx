@@ -6,12 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { Capability, Observation, Session } from '../types';
-import { eventSummary, featureNames, freshnessNames, projectName, shortId, timeText, toolName } from './display';
+import type { Capability, Observation, Session, SessionRequest } from '../types';
+import { attentionTone, eventSummary, featureNames, projectName, shortId, timeText, toolName } from './display';
 
 export function CapabilityList({ capabilities }: { capabilities: Capability[] }) {
   if (!capabilities.length) {
-    return <p className="text-sm text-muted-foreground">확인된 어댑터 정보가 없습니다.</p>;
+    return <p className="text-sm text-muted-foreground">아직 지원 정보를 받지 못했어요.</p>;
   }
   return <div className="space-y-6">{capabilities.map(cap => (
     <div key={JSON.stringify([cap.toolId, cap.channel, cap.adapterVersion])} className="min-w-0">
@@ -44,11 +44,18 @@ function availableActivity(session: Session) {
   return [...observations.values()].sort((left, right) => right.sequence - left.sequence);
 }
 
+function requestStatus(request: SessionRequest) {
+  if (request.resolution === 'resolved') return '처리됨';
+  if (request.waiting === 'confirmed') return '응답 대기 중';
+  if (request.waiting === 'no') return '대기 종료';
+  return null;
+}
+
 export function CapabilityAccordion({ capabilities }: { capabilities: Capability[] }) {
   return <Accordion type="single" collapsible>
     <AccordionItem value="capabilities" className="border-0">
       <AccordionTrigger className="items-center hover:no-underline">
-        <span className="flex items-center gap-2"><ListChecks className="size-4 text-muted-foreground" aria-hidden="true" />감지 지원 범위</span>
+        <span className="flex items-center gap-2"><ListChecks className="size-4 text-muted-foreground" aria-hidden="true" />감지할 수 있는 항목</span>
       </AccordionTrigger>
       <AccordionContent className="pt-1 pb-2"><CapabilityList capabilities={capabilities} /></AccordionContent>
     </AccordionItem>
@@ -60,8 +67,8 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
   const caps = capabilities.filter(cap => cap.toolId === session.toolId && session.channels.includes(cap.channel));
   const requests = [...session.requests].sort((a, b) => b.sequence - a.sequence);
   const activity = availableActivity(session);
-  const attention = session.attention !== 'none';
-  const StateIcon = attention ? Bell : session.execution === 'working' ? Activity : Info;
+  const tone = attentionTone(session.attention);
+  const StateIcon = tone ? Bell : session.execution === 'working' ? Activity : Info;
   useEffect(() => {
     const { toolId, sessionNamespace, nativeSessionId, widgetReminderIds } = session;
     if (!widgetReminderIds?.length) return;
@@ -120,17 +127,15 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
         </TooltipTrigger><TooltipContent>경로 복사</TooltipContent></Tooltip>}
       </div>
       {copyResult !== 'idle' && <p role="status" className="mt-1 text-xs text-muted-foreground">
-        {copyResult === 'copied' ? '경로를 복사했습니다.' : '경로를 복사할 수 없습니다.'}
+        {copyResult === 'copied' ? '경로를 복사했어요.' : '경로를 복사하지 못했어요.'}
       </p>}
     </header>
 
-    <Alert role="note" className={attention
-      ? 'mt-5 border-amber-200/80 bg-amber-50/70 text-amber-950 dark:border-amber-900 dark:bg-amber-950/35 dark:text-amber-100'
-      : 'mt-5 border-border bg-muted/40'}>
+    <Alert role="note" className={'mt-5 ' + (tone ? 'tone-' + tone : 'border-border bg-muted/40')}>
       <StateIcon aria-hidden="true" />
       <AlertTitle className="line-clamp-none [overflow-wrap:anywhere]">{session.statusText}</AlertTitle>
       <AlertDescription>
-        상태 근거 {timeText(session.lastObservedAt)} · {freshnessNames[session.freshness]}
+        {session.lastObservedAt ? '마지막 상태 확인 ' + timeText(session.lastObservedAt) : '상태 기록 없음'}
       </AlertDescription>
     </Alert>
 
@@ -147,33 +152,33 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
         <span className="text-sm font-normal tabular-nums text-muted-foreground">{requests.length}</span>
       </h2>
       {session.requestTrackingLimited && <Alert role="note" className="mt-3">
-        <Info aria-hidden="true" /><AlertTitle>일부 요청 추적 제한</AlertTitle>
-        <AlertDescription>보관 한도에 도달해 일부 요청의 현재 대기·해소 여부는 미확인입니다.</AlertDescription>
+        <Info aria-hidden="true" /><AlertTitle>보관 한도로 일부 요청의 상태를 확인할 수 없어요.</AlertTitle>
       </Alert>}
       {requests.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">
-        {session.historyTruncated || session.requestTrackingLimited ? '보관된 요청 기록이 없습니다.' : '관측된 요청이 없습니다.'}</p> :
-        <ul className="mt-2 divide-y divide-border">{requests.map(request => <li key={request.sequence} className="py-2.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <strong className="text-sm font-medium">{request.type === 'approval' ? '승인 요청' : '입력 요청'}</strong>
-            <time className="text-xs tabular-nums text-muted-foreground" dateTime={request.receivedAt} title={timeText(request.receivedAt)}>{timeText(request.receivedAt, true)}</time>
-          </div>
-          <p className="mt-1 text-sm">
-            현재 대기 {request.waiting === 'confirmed' ? '확인' : request.waiting === 'no' ? '해제' : '미확인'} · 해소 {request.resolution === 'resolved' ? '확인' : '미확인'}
-          </p>
-          <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-            턴 {request.nativeTurnId ? shortId(request.nativeTurnId) : '미확인'}
-            {request.nativeRequestId && ' · 요청 ' + shortId(request.nativeRequestId)}
-            {request.agentId && ' · 하위 작업 ' + shortId(request.agentId)}
-          </p>
-        </li>)}</ul>}
+        {session.historyTruncated || session.requestTrackingLimited ? '남아 있는 요청 기록이 없어요.' : '아직 받은 요청이 없어요.'}</p> :
+        <ul className="mt-2 divide-y divide-border">{requests.map(request => {
+          const status = requestStatus(request);
+          return <li key={request.sequence} className="py-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <strong className="text-sm font-medium">{request.type === 'approval' ? '승인 요청' : '입력 요청'}</strong>
+              <time className="text-xs tabular-nums text-muted-foreground" dateTime={request.receivedAt} title={timeText(request.receivedAt)}>{timeText(request.receivedAt, true)}</time>
+            </div>
+            {status && <p className="mt-1 text-sm">{status}</p>}
+            <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+              턴 {request.nativeTurnId ? shortId(request.nativeTurnId) : '미확인'}
+              {request.nativeRequestId && ' · 요청 ' + shortId(request.nativeRequestId)}
+              {request.agentId && ' · 하위 작업 ' + shortId(request.agentId)}
+            </p>
+          </li>;
+        })}</ul>}
     </section>
 
     <Separator className="my-6" />
     <section aria-labelledby="activity-heading">
-      <h2 id="activity-heading" className="flex items-center gap-2 text-base font-semibold">{session.recentActivity ? '최근 활동' : '턴별 마지막 관측'}
+      <h2 id="activity-heading" className="flex items-center gap-2 text-base font-semibold">{session.recentActivity ? '최근 활동' : '턴별 마지막 활동'}
         {session.historyTruncated && <Badge variant="outline" className="font-normal">최근 기록만 표시</Badge>}
       </h2>
-      {activity.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">관측된 활동이 없습니다.</p> :
+      {activity.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">아직 활동 기록이 없어요.</p> :
         <ol className="mt-4">{activity.map(item => <li key={item.sequence}
           className="relative pl-5 pb-4 before:absolute before:top-2 before:bottom-0 before:left-[3px] before:w-px before:bg-border last:pb-0 last:before:hidden">
           <span aria-hidden="true" className="absolute top-1.5 left-0 size-[7px] rounded-full bg-muted-foreground ring-3 ring-background" />
@@ -182,7 +187,7 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
             <time className="text-xs tabular-nums text-muted-foreground" dateTime={item.receivedAt} title={timeText(item.receivedAt)}>{timeText(item.receivedAt, true)}</time>
           </div>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">{item.sourceEvent}
-            {item.disposition === 'historical' && ' · 이력으로 수신'}
+            {item.disposition === 'historical' && ' · 현재 상태에 반영되지 않은 기록'}
             {item.nativeTurnId && ' · 턴 ' + shortId(item.nativeTurnId)}
             {item.agentId && ' · 하위 작업 ' + shortId(item.agentId)}
           </p>

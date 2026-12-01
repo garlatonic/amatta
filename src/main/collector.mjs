@@ -10,6 +10,7 @@ import { adaptHook as adaptClaudeHook, claudeDisplayName, claudeHookCapabilities
 import { createSessionStore } from '../domain/session-store.mjs';
 import { isSessionIdentity } from '../domain/observation.mjs';
 import { notificationType } from '../domain/notification-policy.mjs';
+import { withStatusText } from './session-status.mjs';
 
 const maxBodyBytes = 128 * 1024;
 const hookAdapters = new Map([
@@ -24,27 +25,6 @@ function isForwardedAt(value) {
   if (typeof value !== 'string' || value.length !== 24) return false;
   const millis = Date.parse(value);
   return Number.isFinite(millis) && new Date(millis).toISOString() === value;
-}
-
-// Human-readable summary for the headless collector, based on domain state.
-function withStatusText(session) {
-  let statusText = '현재 상태 미확인';
-  if (session.waiting === 'confirmed') {
-    statusText = session.attention === 'approval' ? '승인 대기' : '입력 대기';
-  } else if (session.attention === 'approval') {
-    statusText = '승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인';
-  } else if (session.attention === 'input') {
-    statusText = '입력 요청 발생 · 현재 대기 여부와 해소 여부 미확인';
-  } else if (session.attention === 'review') {
-    statusText = '응답 종료 신호 · 현재 진행 여부 미확인';
-  } else if (session.execution === 'working') {
-    statusText = '작업 활동 관측';
-  } else if (session.execution === 'ended') {
-    statusText = '세션 종료 관측';
-  } else if (session.execution === 'interrupted') {
-    statusText = '중단 관측';
-  }
-  return { ...session, statusText };
 }
 
 // This feed has no replay buffer. A slow/closed consumer cannot delay a Hook.

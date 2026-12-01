@@ -100,6 +100,8 @@ export interface WidgetState {
   sessionCount: number;
   workingCount: number;
   attentionCount: number;
+  requestCount: number;
+  requestType: SessionRequest['type'] | 'mixed' | null;
   target: SessionIdentity | null;
 }
 

@@ -66,13 +66,43 @@ test('위젯은 종료된 세션을 관측 수에서 빼고 확인 필요 세션
     observation(approval, 'approval', 'unknown', 1),
   ];
   assert.deepEqual(widgetSnapshot({ connection: 'connected', sessions }), {
-    connected: true, sessionCount: 2, workingCount: 1, attentionCount: 1, target: approval,
+    connected: true, sessionCount: 2, workingCount: 1, attentionCount: 1, requestCount: 1, requestType: 'approval', target: approval,
   });
   assert.equal(widgetSnapshot({ connection: 'connected', sessions: [sessions[1]] }).target, null);
   assert.equal(widgetSnapshot({ connection: 'unavailable' }).connected, false);
   assert.equal(isSessionIdentity(approval), true);
   assert.equal(isSessionIdentity({ ...approval, path: 'local' }), false);
   assert.equal(isSessionIdentity({ ...approval, nativeSessionId: '' }), false);
+});
+
+test('종료 신호는 확인 필요 세션에 포함하고 펫의 요청 개수에서는 제외한다', () => {
+  const review = { ...ended, execution: 'unknown', attention: 'review', lastReceivedAt: '2026-12-01T10:01:00Z' };
+  const snapshot = sessions => widgetSnapshot({ connection: 'connected', sessions });
+  assert.equal(snapshot([review]).requestCount, 0);
+  assert.equal(snapshot([review]).requestType, null);
+  for (const attention of ['approval', 'input']) {
+    const request = { ...approval, execution: 'unknown', attention, lastReceivedAt: '2026-12-01T10:00:00Z' };
+    const mixed = snapshot([request, review]);
+    assert.equal(mixed.attentionCount, 2);
+    assert.equal(mixed.requestCount, 1);
+    assert.equal(mixed.requestType, attention);
+    assert.deepEqual(mixed.target, approval);
+  }
+});
+
+test('요청 세션을 합산할 때 단일 종류와 승인·입력이 섞인 경우를 구분한다', () => {
+  const snapshot = sessions => widgetSnapshot({ connection: 'connected', sessions });
+  for (const attention of ['approval', 'input']) {
+    const first = { ...approval, execution: 'unknown', attention };
+    const second = { ...first, ...working };
+    const third = { ...first, ...ended, attention: attention === 'approval' ? 'input' : 'approval' };
+    const oneType = snapshot([first, second]);
+    assert.equal(oneType.requestType, attention);
+    assert.equal(oneType.requestCount, 2);
+    const mixed = snapshot([first, third, second]);
+    assert.equal(mixed.requestType, 'mixed');
+    assert.equal(mixed.requestCount, 3);
+  }
 });
 
 test('위젯은 장시간 작업도 마지막 실행 상태에 따라 세고 연결이 끊기면 표시를 비운다', () => {

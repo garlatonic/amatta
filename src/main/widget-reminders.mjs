@@ -61,7 +61,7 @@ export function createWidgetReminders() {
   function receipts() {
     const result = [];
     for (const { identity, notices } of sessions.values()) {
-      for (const { id, sequence } of notices.values()) result.push({ identity, id, sequence, runId });
+      for (const { id, type, sequence } of notices.values()) result.push({ identity, id, type, sequence, runId });
     }
     return result;
   }
@@ -104,12 +104,22 @@ export function widgetWithReminder(summary, appearance, reminders) {
     reaction: active?.reaction ?? null, noticeType: active?.noticeType ?? null };
 }
 
+function requestNoLongerCurrent(session, receipt) {
+  if (receipt.type === 'stop' || !session.lastObservation ||
+      session.lastObservation.sequence <= receipt.sequence) return false;
+  if (session.attention === receipt.type) return false;
+  // A confirmed approval takes precedence over input in the session summary.
+  // It cannot tell us whether an input request is still waiting as well.
+  return !(receipt.type === 'input' && session.attention === 'approval' && session.waiting === 'confirmed');
+}
+
 export function pruneWidgetReminders(state, captured, reminders) {
   if (state.connection !== 'connected' || !captured.length) return;
-  const sessions = new Set(state.sessions.map(sessionKey));
-  for (const { identity, id, runId } of captured) {
-    if (!sessions.has(sessionKey(identity)) || state.runId !== runId) {
-      reminders.acknowledge(identity, [id]);
+  const sessions = new Map(state.sessions.map(session => [sessionKey(session), session]));
+  for (const receipt of captured) {
+    const session = sessions.get(sessionKey(receipt.identity));
+    if (!session || state.runId !== receipt.runId || requestNoLongerCurrent(session, receipt)) {
+      reminders.acknowledge(receipt.identity, [receipt.id]);
     }
   }
 }

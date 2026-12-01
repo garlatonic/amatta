@@ -69,7 +69,7 @@ test('알림 유형과 일시 정지를 적용하고 수집기 실행이 바뀌�
   assert.equal(reminders.clear(), false);
 });
 
-test('목록 조회는 사라진 세션이나 교체된 수집기의 알림만 정리한다', () => {
+test('목록이 미확인이면 알림을 유지하고 사라진 세션이나 교체된 수집기의 알림은 정리한다', () => {
   const reminders = createWidgetReminders();
   reminders.record(notice(a, 'approval', 5), 'source');
   const captured = reminders.receipts();
@@ -89,6 +89,68 @@ test('목록 조회는 사라진 세션이나 교체된 수집기의 알림만 �
   const restarted = { ...snapshot, runId: 'different' };
   pruneWidgetReminders(restarted, reminders.receipts(), reminders);
   assert.equal(reminders.active(), null);
+});
+
+test('확인 필요 세션이 1개에서 0개가 되면 승인 반응이 끝나고 작업 중 표시가 가능해진다', () => {
+  const reminders = createWidgetReminders();
+  reminders.record(notice(a, 'approval', 5), 'run');
+  const captured = reminders.receipts();
+  const pruneAt = (sequence, attention) => pruneWidgetReminders({
+    connection: 'connected', runId: 'run', sessions: [
+      { ...a, attention, waiting: 'unknown', revision: 10, lastObservation: { sequence } },
+    ],
+  }, captured, reminders);
+
+  pruneAt(4, 'none');
+  pruneAt(5, 'none');
+  pruneAt(5, 'approval');
+  assert.equal(reminders.active()?.noticeType, 'approval');
+  pruneAt(6, 'none');
+  const summary = { connected: true, sessionCount: 1, attentionCount: 0, workingCount: 1, target: a };
+  const widget = widgetWithReminder(summary, { mode: 'character', image: null }, reminders);
+  assert.equal(widget.reaction, null);
+  assert.equal(widget.workingCount, 1);
+  assert.deepEqual(reminders.receipts(), []);
+});
+
+test('현재 요청 표시를 마치면 같은 세션 종료 신호와 다른 세션 요청을 계속 표시한다', () => {
+  const reminders = createWidgetReminders();
+  reminders.record(notice(b, 'approval', 1), 'run');
+  reminders.record(notice(a, 'approval', 2), 'run');
+  reminders.record(notice(a, 'input', 3), 'run');
+  reminders.record(notice(a, 'stop', 4), 'run');
+  const state = {
+    connection: 'connected', runId: 'run', sessions: [
+      { ...b, attention: 'approval', waiting: 'unknown', lastObservation: { sequence: 1 } },
+      { ...a, attention: 'review', waiting: 'unknown', lastObservation: { sequence: 4 } },
+    ],
+  };
+  pruneWidgetReminders(state, reminders.receipts(), reminders);
+  assert.deepEqual(reminders.active(), { identity: b, reaction: 'request', noticeType: 'approval' });
+  assert.deepEqual(reminders.receipts().map(item => item.sequence), [1, 4]);
+  const seen = reminders.receipts().filter(item => item.identity === b);
+  reminders.acknowledge(b, seen.map(item => item.id));
+  assert.deepEqual(reminders.active(), { identity: a, reaction: 'stop', noticeType: 'stop' });
+});
+
+test('같은 세션의 승인·입력 동시 대기와 조회 중 새 승인 신호는 보존한다', () => {
+  const reminders = createWidgetReminders();
+  reminders.record(notice(a, 'approval', 1), 'run');
+  reminders.record(notice(a, 'input', 2), 'run');
+  const captured = reminders.receipts();
+  const state = (attention, sequence) => ({
+    connection: 'connected', runId: 'run',
+    sessions: [{ ...a, attention, waiting: 'confirmed', lastObservation: { sequence } }],
+  });
+  pruneWidgetReminders(state('approval', 3), captured, reminders);
+  assert.deepEqual(reminders.receipts(), captured);
+  pruneWidgetReminders(state('input', 4), captured, reminders);
+  assert.deepEqual(reminders.receipts().map(item => item.sequence), [2]);
+
+  reminders.record(notice(a, 'approval', 6), 'run');
+  pruneWidgetReminders(state('none', 5), captured, reminders);
+  assert.deepEqual(reminders.receipts().map(item => item.sequence), [6]);
+  assert.deepEqual(reminders.active(), { identity: a, reaction: 'request', noticeType: 'approval' });
 });
 
 test('한 세션의 같은 유형이 누적돼도 종류별 최신 토큰만 유지하고 화면이 본 토큰만 확인한다', () => {

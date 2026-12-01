@@ -15,7 +15,7 @@ export default function ThemeSettings() {
     window.amatta.readTheme().then(value => {
       if (current) setTheme(value);
     }).catch(() => {
-      if (current) setError('화면 테마를 읽을 수 없습니다.');
+      if (current) setError('테마를 불러오지 못했어요.');
     });
     return () => { current = false; };
   }, [attempt]);
@@ -27,7 +27,7 @@ export default function ThemeSettings() {
     try {
       setTheme(await window.amatta.writeTheme(value));
     } catch {
-      setError('화면 테마를 저장하지 못했습니다. 다시 선택하세요.');
+      setError('테마를 저장하지 못했어요.');
     } finally {
       setSaving(false);
     }

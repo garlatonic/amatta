@@ -207,6 +207,11 @@ html[data-view="widget"] #root {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  [data-working-dots] > span {
+    animation: working-dot 1.6s step-end infinite;
+  }
+  [data-working-dots] > :first-child { --at-one-dot: 1; }
+  [data-working-dots] > :last-child { --at-two-dots: 0; }
   .widget-pet-star {
     animation: pet-twinkle 2.6s ease-in-out infinite;
   }
@@ -224,6 +229,12 @@ html[data-view="widget"] #root {
   .widget-pet-sprite[data-frames="sheet"][data-pose="stop"] .widget-pet-image {
     animation: pet-stop 2560ms steps(5, end) infinite;
   }
+}
+@keyframes working-dot {
+  0% { opacity: 0; }
+  25% { opacity: var(--at-one-dot, 0); }
+  50% { opacity: var(--at-two-dots, 1); }
+  75%, 100% { opacity: 1; }
 }
 @keyframes pet-working {
   from { left: 0; }

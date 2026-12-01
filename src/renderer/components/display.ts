@@ -37,25 +37,42 @@ export function timeText(value: string | null | undefined, compact = false) {
   return timeFormat.format(time);
 }
 
+export function relativeTimeText(value: string | null) {
+  const received = value ? Date.parse(value) : NaN;
+  if (!Number.isFinite(received)) return '미확인';
+  const minutes = Math.floor((Date.now() - received) / 60_000);
+  if (minutes < 1) return '방금';
+  if (minutes < 60) return `${minutes}분 전`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}시간 전`;
+  return `${Math.floor(hours / 24)}일 전`;
+}
+
 const eventNames: Record<string, string> = {
   'session-start': '세션 시작', 'session-end': '세션 종료',
-  'prompt-submit': '입력 제출', 'tool-start': '도구 호출 시작', 'tool-finish': '도구 호출 종료',
-  'approval-signal': '승인 요청 발생', 'stop-signal': '응답 종료 신호', interrupt: '중단 관측',
-  'input-signal': '입력 요청 발생', 'input-request': '입력 요청', 'approval-request': '승인 요청', 'request-resolved': '요청 해소',
+  'prompt-submit': '메시지 전송', 'tool-start': '도구 실행 시작', 'tool-finish': '도구 실행 종료',
+  'approval-signal': '승인 요청', 'stop-signal': '응답 종료 신호', interrupt: '작업 중단',
+  'input-signal': '입력 요청', 'input-request': '입력 대기', 'approval-request': '승인 대기', 'request-resolved': '요청 처리됨',
 };
 
 export function eventSummary(observation: Observation | null) {
-  if (!observation) return '활동 근거 미확인';
+  if (!observation) return '활동 기록 없음';
   const label = eventNames[observation.kind] ?? observation.kind;
   return observation.toolName ? label + ' · ' + observation.toolName : label;
 }
 
-export const freshnessNames: Record<string, string> = {
-  unverified: '상태 근거 미확인', recent: '최근 관측', stale: '오래된 관측',
-};
-
 export function needsAttention(session: SessionSummary) {
   return session.attention !== 'none';
+}
+
+export function attentionTone(attention: SessionSummary['attention']) {
+  if (attention === 'none') return null;
+  return attention === 'review' ? 'review' : 'attention';
+}
+
+export function attentionTextColor(total: number, requests: number) {
+  if (requests > 0) return 'text-attention';
+  return total > 0 ? 'text-review' : 'text-muted-foreground';
 }
 
 export function recentTime(session: SessionSummary) {
@@ -64,7 +81,7 @@ export function recentTime(session: SessionSummary) {
 
 export const featureNames: Record<string, string> = {
   sessionRegistration: '세션 등록', toolActivity: '도구 활동', interrupt: '중단 감지',
-  stopSignal: '응답 종료 신호', confirmedTurnEnd: '응답 종료 확정', turnSuccess: '작업 성공 판정',
-  approvalOccurrence: '승인 요청 발생', approvalWait: '승인 대기 판정', requestResolution: '요청 해소',
+  stopSignal: '응답 종료 신호', confirmedTurnEnd: '실제 응답 종료', turnSuccess: '작업 성공 여부',
+  approvalOccurrence: '승인 요청', approvalWait: '승인 대기 여부', requestResolution: '요청 처리 여부',
   inputRequest: '입력 요청 감지',
 };

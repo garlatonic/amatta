@@ -92,6 +92,7 @@ export async function launchRenderer(connectionFile, profile, root) {
     ]);
     const settings = createSettingsStore(join(profile, 'settings.json'));
     let theme = await settings.readTheme();
+    let loginStart = false;
     let systemScheme = 'light';
     const applyTheme = () => Promise.all([page, widget].map(view =>
       view.emulateMedia({ colorScheme: theme === 'system' ? systemScheme : theme })));
@@ -145,6 +146,12 @@ export async function launchRenderer(connectionFile, profile, root) {
       'amatta:read-session-detail': (identity, runId) =>
         dashboardVisible ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null,
       'amatta:read-settings': settings.read,
+      'amatta:read-login-start': () => loginStart,
+      'amatta:write-login-start': enabled => {
+        if (typeof enabled !== 'boolean') throw new TypeError('자동 시작 설정에는 불리언 값이 필요합니다.');
+        loginStart = enabled;
+        return loginStart;
+      },
       'amatta:read-theme': settings.readTheme,
       'amatta:write-theme': async value => {
         theme = await settings.writeTheme(value);

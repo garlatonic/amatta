@@ -9,6 +9,7 @@ import { createSettingsStore } from './desktop-settings.mjs';
 import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from './widget-reminders.mjs';
 import { dragWidgetBounds, restoreWidgetBounds, widgetPositionForBounds } from './widget-position.mjs';
 import { toastActivatorCLSID, updateToastShortcut, windowsAppId } from './windows-identity.mjs';
+import { createWindowsLoginStart, loginStartArgument } from './windows-login.mjs';
 
 const pageFile = fileURLToPath(new URL('../../dist/index.html', import.meta.url));
 const pageUrl = pathToFileURL(pageFile).href;
@@ -16,6 +17,7 @@ const icon = fileURLToPath(new URL('./amatta.ico', import.meta.url));
 const dashboardPage = { url: pageUrl, window: null };
 const widgetPage = { url: pageUrl + '?view=widget', window: null };
 let quitting = false;
+let showDashboardOnReady = !process.argv.includes(loginStartArgument);
 const navigation = createSessionNavigation();
 const dashboardBackground = () => nativeTheme.shouldUseDarkColors ? '#181a1c' : '#ffffff';
 
@@ -55,7 +57,10 @@ function showDashboard(identity) {
   if (quitting) return;
   const window = dashboardPage.window;
   if (identity) send(dashboardPage, 'amatta:open-session', navigation.open(identity));
-  if (!window || window.isDestroyed()) return;
+  if (!window || window.isDestroyed()) {
+    showDashboardOnReady = true;
+    return;
+  }
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
@@ -224,7 +229,7 @@ async function start() {
   dashboard.on('close', event => {
     if (!quitting) { event.preventDefault(); dashboard.hide(); }
   });
-  dashboard.once('ready-to-show', () => { if (!quitting) dashboard.show(); });
+  dashboard.once('ready-to-show', () => { if (!quitting && showDashboardOnReady) dashboard.show(); });
   const initialBounds = restoreWidgetBounds(screen, appearance.mode, widgetPosition);
   const widget = createWindow(widgetPage, {
     ...initialBounds,
@@ -263,6 +268,12 @@ async function start() {
     return preferences;
   });
   handle(dashboardPage, 'amatta:write-settings', 1, async value => applyPreferences(await settings.write(value)));
+  const loginStart = process.platform === 'win32' ? createWindowsLoginStart(app, process.execPath) : null;
+  handle(dashboardPage, 'amatta:read-login-start', 0, () => loginStart?.read() ?? false);
+  handle(dashboardPage, 'amatta:write-login-start', 1, enabled => {
+    if (!loginStart) throw new Error('Windows에서 사용할 수 있는 설정입니다.');
+    return loginStart.write(enabled);
+  });
   handle(dashboardPage, 'amatta:read-theme', 0, settings.readTheme);
   handle(dashboardPage, 'amatta:write-theme', 1, async value => {
     const preference = await settings.writeTheme(value);
@@ -344,7 +355,9 @@ if (!app.requestSingleInstanceLock()) {
     app.setAppUserModelId(app.isPackaged ? windowsAppId : process.execPath);
     if (app.isPackaged) app.setToastActivatorCLSID(toastActivatorCLSID);
   }
-  app.on('second-instance', () => showDashboard());
+  app.on('second-instance', (_event, argv) => {
+    if (!argv.includes(loginStartArgument)) showDashboard();
+  });
   app.on('activate', () => showDashboard());
   app.whenReady().then(start).catch(() => {
     console.error('Amatta 화면을 열 수 없습니다. npm run build 실행 후 다시 시작해 주세요.');

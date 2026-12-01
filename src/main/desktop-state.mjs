@@ -3,9 +3,10 @@ import { open } from 'node:fs/promises';
 import { get } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isSessionIdentity, isSessionIdPart, sameSession } from '../domain/observation.mjs';
+import { withStatusText } from './session-status.mjs';
 
 const maxStateBytes = 16 * 1024 * 1024;
-const invalidState = '수집기 상태 형식을 확인할 수 없습니다. 수집기 버전을 확인해 주세요.';
+const invalidState = '수집기가 보낸 데이터를 읽을 수 없어요. 수집기 버전을 확인해 주세요.';
 
 export async function readSmallJson(file) {
   const handle = await open(file, 'r');
@@ -110,7 +111,8 @@ const capability = fields({
   features: value => Object.fromEntries(Object.entries(object(value)).map(([name, item]) => [name, feature(item)])),
 });
 const summarySnapshot = fields({
-  evidence: oneOf('live', 'synthetic'), runId: sessionIdPart, capabilities: list(capability), sessions: list(sessionSummary),
+  evidence: oneOf('live', 'synthetic'), runId: sessionIdPart, capabilities: list(capability),
+  sessions: list(value => withStatusText(sessionSummary(value))),
   sessionTrackingLimited: oneOf(true, false),
 });
 
@@ -199,7 +201,7 @@ export function watchNotificationEvents(connectionFile, onEvent, onStatus = () =
 }
 
 const missingRoute = Symbol('missingRoute');
-const authenticationError = '수집기 인증에 실패했습니다. 현재 수집기의 연결 파일을 확인해 주세요.';
+const authenticationError = '수집기 인증에 실패했어요. 실행 중인 수집기의 연결 파일을 확인해 주세요.';
 
 async function readJsonRoute(connection, path, signal) {
   const response = await getLocalResponse(connection, path, signal);
@@ -239,10 +241,10 @@ async function readLegacyState(connection, signal) {
 }
 
 export async function readDesktopState(connectionFile) {
-  let message = '수집기 연결 파일을 확인할 수 없습니다. 수집기를 실행해 주세요.';
+  let message = '연결 파일을 읽을 수 없어요. 수집기가 실행 중인지 확인해 주세요.';
   try {
     const connection = await readConnection(connectionFile);
-    message = '수집기에 연결할 수 없습니다. 수집기의 실행 상태를 확인해 주세요.';
+    message = '수집기가 실행 중인지 확인한 뒤 다시 연결해 주세요.';
     const signal = AbortSignal.timeout(2500);
     let value = await readJsonRoute(connection, '/desktop-summary', signal);
     if (value === missingRoute) {
@@ -262,7 +264,7 @@ export async function readDesktopState(connectionFile) {
 
 export async function readSessionDetail(connectionFile, identity, expectedRunId, captured = []) {
   if (!isSessionIdentity(identity) || (expectedRunId !== null && !isSessionIdPart(expectedRunId))) {
-    throw new Error('세션 상세 요청이 올바르지 않습니다.');
+    throw new Error('어떤 세션인지 확인할 수 없어요.');
   }
   try {
     const connection = await readConnection(connectionFile);
@@ -274,7 +276,7 @@ export async function readSessionDetail(connectionFile, identity, expectedRunId,
     }
     object(value);
     if (sessionIdPart(value.runId) !== expectedRunId || value.session === null) return null;
-    const session = desktopSession(value.session);
+    const session = withStatusText(desktopSession(value.session));
     if (!sameSession(session, identity)) invalid();
     const displayedThrough = Math.max(session.lastObservation?.sequence ?? 0,
       session.recentActivity?.[0]?.sequence ?? 0);
@@ -284,7 +286,7 @@ export async function readSessionDetail(connectionFile, identity, expectedRunId,
     return session;
   } catch {
     // Do not expose connection-file or network diagnostics across IPC.
-    throw new Error('세션 상세를 읽을 수 없습니다.');
+    throw new Error('세션 기록을 불러오지 못했어요.');
   }
 }
 

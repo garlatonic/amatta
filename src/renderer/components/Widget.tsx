@@ -1,28 +1,29 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactElement } from 'react';
 import { ArrowUpRight, CircleAlert, Layers2, Terminal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { WidgetReaction, WidgetState } from '../types';
 import PetSprite from './PetSprite';
+import { attentionTextColor } from './display';
 
-function PetSpeech({ reaction, requestLabel, connected, attentionCount, workingLabel, error }: {
+function PetSpeech({ reaction, requestLabel, connected, requestCount, workingLabel, error }: {
   reaction: WidgetReaction | null;
   requestLabel: string;
   connected: boolean;
-  attentionCount: number;
-  workingLabel: string;
+  requestCount: number;
+  workingLabel: ReactElement | null;
   error: string;
 }) {
-  const kind = error ? 'error' : !connected ? 'unknown' : reaction ?? (attentionCount > 0 ? 'attention' : workingLabel ? 'working' : null);
+  const kind = error ? 'error' : !connected ? 'unknown' : reaction ?? (requestCount > 0 ? 'attention' : workingLabel ? 'working' : null);
   if (!kind) return null;
   const text = {
-    request: requestLabel + ' 발생!', stop: '종료 신호야!', attention: '확인해 줄래?',
-    working: workingLabel, unknown: '연결 미확인', error: '열지 못했어…',
+    request: requestLabel, stop: '응답 종료 신호', attention: requestLabel,
+    working: workingLabel, unknown: '연결 확인 중', error: '창을 열 수 없어요',
   };
   const sparkles = kind === 'request' ? 'amber' : kind === 'stop' ? 'green' : null;
   return <span className="widget-pet-speech" data-widget-speech={kind} aria-hidden="true">
     {text[kind]}
-    {connected && !error && attentionCount > 0 && <b data-widget-badge="attention">
-      {attentionCount > 99 ? '99+' : attentionCount}
+    {(kind === 'attention' || kind === 'request') && requestCount > 0 && <b data-widget-badge="attention">
+      {requestCount > 99 ? '99+' : requestCount}
     </b>}
     {sparkles && <span data-widget-sparkles={sparkles}>
       <i className="widget-pet-star" /><i className="widget-pet-star" /><i className="widget-pet-star" />
@@ -60,15 +61,18 @@ export default function Widget() {
   const observed = connected ? state.sessionCount : '—';
   const attention = connected ? state.attentionCount : '—';
   const workingCount = connected ? state.workingCount : 0;
-  const workingLabel = workingCount > 1 ? `작업 중 ${workingCount}개` : workingCount === 1 ? '작업 중' : '';
-  const counts = connected ? `관측 중인 세션 ${observed}개, 확인 필요 ${attention}개` : '수집기 연결 미확인';
+  const workingSuffix = workingCount > 1 ? ` (${workingCount}개)` : '';
+  const workingLabel = workingCount > 0 ? <span>작업중<span data-working-dots aria-hidden="true">
+    <span>.</span><span>.</span><span>.</span>
+  </span>{workingSuffix}</span> : null;
+  const counts = connected ? `세션 ${observed}개, 확인 필요 ${attention}개` : '수집기 연결 미확인';
   const action = state?.target ? '세션 상세 열기' : '대시보드 열기';
   async function openDashboard() {
     try {
       const opened = await window.amattaWidget.openSession(state?.target ?? null);
-      setOpenError(opened ? '' : '선택한 세션을 찾을 수 없습니다.');
+      setOpenError(opened ? '' : '선택한 세션을 찾을 수 없어요.');
     } catch {
-      setOpenError('대시보드를 열 수 없습니다.');
+      setOpenError('대시보드를 열 수 없어요.');
     }
   }
   function pointerDown(event: PointerEvent<HTMLButtonElement>) {
@@ -103,17 +107,19 @@ export default function Widget() {
   const interactions = {
     onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: finishPointer,
     onPointerCancel: finishPointer, onLostPointerCapture: finishPointer, onClick: activate,
-    'aria-description': '끌어서 위젯 위치를 바꿀 수 있습니다.',
+    'aria-description': '위젯을 끌어서 옮길 수 있어요.',
   };
-  const label = [counts, workingLabel, action].filter(Boolean).join(' · ');
+  const label = [counts, workingLabel && '작업중' + workingSuffix, action].filter(Boolean).join(' · ');
   if (state?.appearance.mode === 'character') {
     const { reaction } = state;
-    const requestLabel = state.noticeType === 'approval' ? '승인 요청' : state.noticeType === 'input' ? '입력 요청' : '요청';
-    const signal = reaction === 'request' ? requestLabel : '응답 종료 신호';
-    const description = reaction ? signal + ' · ' + label : label;
+    const requestType = reaction === 'request' ? state.noticeType : state.requestType;
+    const requestLabel = requestType === 'approval' ? '승인 요청' : requestType === 'input' ? '입력 요청' : '요청';
+    const signal = reaction === 'stop' ? '응답 종료 신호'
+      : reaction === 'request' || state.requestCount > 0 ? requestLabel : null;
+    const description = signal ? signal + ' · ' + label : label;
     return <Button {...interactions} type="button" variant="ghost" className="widget-pet" data-widget-mode="character"
       data-reaction={reaction ?? 'idle'} aria-label={description} title={openError || description}>
-      <PetSpeech reaction={reaction} requestLabel={requestLabel} connected={connected} attentionCount={state.attentionCount}
+      <PetSpeech reaction={reaction} requestLabel={requestLabel} connected={connected} requestCount={state.requestCount}
         workingLabel={workingLabel} error={openError} />
       <PetSprite image={state.appearance.image} pose={connected && !openError ? reaction ?? (workingLabel ? 'working' : 'idle') : 'idle'} />
       {openError && <span role="status" className="sr-only">{openError}</span>}
@@ -131,8 +137,8 @@ export default function Widget() {
     </span>
     {openError ? <span role="status" className="truncate text-xs">{openError}</span> :
       <span className="flex items-center gap-3 text-xs tabular-nums">
-        <span className="flex items-center gap-1 text-muted-foreground"><Layers2 aria-hidden="true" />관측 <b>{observed}</b></span>
-        <span className={'flex items-center gap-1 ' + (connected && state.attentionCount > 0 ? 'text-attention' : 'text-muted-foreground')}>
+        <span className="flex items-center gap-1 text-muted-foreground"><Layers2 aria-hidden="true" />세션 <b>{observed}</b></span>
+        <span className={'flex items-center gap-1 ' + attentionTextColor(connected ? state.attentionCount : 0, connected ? state.requestCount : 0)}>
           <CircleAlert aria-hidden="true" />확인 필요 <b>{attention}</b>
         </span>
       </span>}

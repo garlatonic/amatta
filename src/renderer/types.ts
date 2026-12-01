@@ -98,6 +98,7 @@ export interface WidgetState {
   appearance: WidgetAppearance;
   connected: boolean;
   sessionCount: number;
+  workingCount: number;
   attentionCount: number;
   target: SessionIdentity | null;
 }

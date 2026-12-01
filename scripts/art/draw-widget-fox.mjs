@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
 
-const tile = 48, columns = 6, width = tile * columns, height = tile * 3;
+const tile = 48, columns = 6, poses = 4, width = tile * columns, height = tile * poses;
 const rgba = Buffer.alloc(width * height * 4);
 const colors = {
   ink: '442e36', umber: '945040', rust: 'cb693e', orange: 'ed914d',
@@ -37,7 +37,12 @@ function drawFrame(row, frame) {
   }
   const request = row === 1, nod = row === 2;
   const chin = nod ? [1, -1, 2, 3, 1, 0][frame] : request ? [-1, 1, -2, -1, -2, 0][frame] : 0;
-  const tip = (request ? [-2, 1, -4, -2, -3, 0] : nod ? [0, -1, 1, 2, 1, 0] : [0, -2, -3, -1, 1, 0])[frame];
+  const tip = [
+    [0, -2, -3, -1, 1, 0],  // idle
+    [-2, 1, -4, -2, -3, 0], // request
+    [0, -1, 1, 2, 1, 0],    // stop
+    [0, -4, -7, -5, -1, 2], // working
+  ][row][frame];
 
   // A curved brush tail swings from a fixed base behind the right haunch.
   polygon('ink', [23,39, 27,31, 32,30, 34,27+tip, 39,27+tip, 43,21+tip, 45,22+tip, 47,28+tip, 47,33+tip, 44,38, 39,42, 33,44, 26,44]);
@@ -74,7 +79,7 @@ function drawFrame(row, frame) {
   head('shade',[4,24, 10,24, 16,26, 21,26, 27,24, 34,22, 32,25, 33,25, 28,27, 27,29, 21,31, 14,31, 9,29, 8,27, 5,26, 7,25]);
   head('cream',[4,23, 9,22, 13,24, 16,25, 20,25, 26,23, 32,22, 30,24, 33,24, 27,26, 25,28, 21,30, 15,30, 11,28, 10,27, 6,26, 8,25]);
   rect('blush',6,24+chin,3,1); rect('blush',26,24+chin,3,1);
-  const blink = nod ? [1,0,1,2,1,0][frame] : request ? 0 : [0,0,0,1,2,0][frame];
+  const blink = nod ? [1,0,1,2,1,0][frame] : row === 0 ? [0,0,0,1,2,0][frame] : 0;
   const look = !row && frame >= 2 && frame <= 4 ? 1 : 0;
   for (const x of [10+look,23+look]) {
     const y = 20+chin;
@@ -95,7 +100,7 @@ function drawFrame(row, frame) {
   }
 }
 
-for (let row = 0; row < 3; row++) for (let col = 0; col < columns; col++) drawFrame(row, col);
+for (let row = 0; row < poses; row++) for (let col = 0; col < columns; col++) drawFrame(row, col);
 
 function chunk(type, bytes) {
   const buffer = Buffer.alloc(bytes.length + 12);

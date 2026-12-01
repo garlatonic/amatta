@@ -152,14 +152,14 @@ export function generatedCharacterSheet(image: HTMLImageElement): string | null 
   const { earRows, eyes, neck } = anatomy[species];
   const canvas = document.createElement('canvas');
   canvas.width = 6 * 24;
-  canvas.height = 3 * 24;
+  canvas.height = 4 * 24;
   const context = canvas.getContext('2d');
   if (!context) return null;
   const top = Math.floor((24 - sprite.length) / 2);
   // Draw the feet first so the lowering chin overlaps the chest during a nod.
   const lines = sprite.map((pixels, y) => ({ pixels, y }));
   const backToFront = [...lines.slice(neck), ...lines.slice(0, neck)];
-  for (let pose = 0; pose < 3; pose++) {
+  for (let pose = 0; pose < 4; pose++) {
     for (let frame = 0; frame < 6; frame++) {
       const originX = frame * 24 + 2;
       const originY = pose * 24 + top;
@@ -169,6 +169,8 @@ export function generatedCharacterSheet(image: HTMLImageElement): string | null 
         context.fillRect(originX + x, originY + y, 1, 1);
       };
       const nod = pose === 2 ? [1, 0, 1, 2, 1, 0][frame] : 0;
+      // Working pets look from side to side while their feet stay planted.
+      const headX = pose === 3 ? [0, -1, -1, 0, 1, 1][frame] : 0;
       const ear = pose === 1 ? [1, 0, 2, 1, 2, 0][frame] : [0, 1, 2, 1, 0, 0][frame];
       const blink = pose === 0 ? [0, 0, 0, 1, 2, 0][frame] : pose === 2 ? [1, 0, 1, 2, 1, 0][frame] : 0;
       for (const { pixels, y } of backToFront) {
@@ -180,7 +182,8 @@ export function generatedCharacterSheet(image: HTMLImageElement): string | null 
             if (blink && y === eyes) key = 'o';
             else if (blink === 2 && key === '.') key = 'e';
           }
-          paint(x + dx, y + (y < neck ? nod : 0), key);
+          const head = y < neck;
+          paint(x + dx + (head ? headX : 0), y + (head ? nod : 0), key);
         }
       }
       if (pose === 1 && frame < 5) {

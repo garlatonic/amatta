@@ -30,6 +30,7 @@ export function widgetSnapshot(snapshot) {
   const connected = snapshot?.connection === 'connected';
   const sessions = connected ? snapshot.sessions : [];
   let sessionCount = 0;
+  let workingCount = 0;
   let attentionCount = 0;
   let target = null;
   let priority = -1;
@@ -38,6 +39,7 @@ export function widgetSnapshot(snapshot) {
     const active = item.execution !== 'ended';
     const needsAttention = item.attention !== 'none';
     if (active) sessionCount++;
+    if (item.execution === 'working') workingCount++;
     if (needsAttention) attentionCount++;
     if (!active && !needsAttention) continue;
     const rank = Number(needsAttention);
@@ -48,7 +50,7 @@ export function widgetSnapshot(snapshot) {
       time = received;
     }
   }
-  return { connected, sessionCount, attentionCount, target };
+  return { connected, sessionCount, workingCount, attentionCount, target };
 }
 
 export function widgetBounds({ x, y, width, height }, mode) {

@@ -4,9 +4,9 @@ import defaultSheet from '../assets/amatta-pet.png?no-inline';
 import { generatedCharacterSheet } from './character-image';
 import './Widget.css';
 
-export default function PetSprite({ image, reaction = null, label }: {
+export default function PetSprite({ image, pose = 'idle', label }: {
   image: string | null;
-  reaction?: WidgetReaction | null;
+  pose?: WidgetReaction | 'working' | 'idle';
   label?: string;
 }) {
   const [failedImage, setFailedImage] = useState<string | null>(null);
@@ -15,7 +15,7 @@ export default function PetSprite({ image, reaction = null, label }: {
   const sheet = custom ? (generated?.source === custom ? generated.sheet : null) : defaultSheet;
   const src = sheet ?? custom ?? defaultSheet;
   return <span className="widget-pet-sprite" data-frames={sheet ? 'sheet' : 'still'}
-    data-pose={reaction ?? 'idle'} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    data-pose={pose} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
     <img key={src} className="widget-pet-image" src={src} alt="" draggable={false}
       onLoad={!sheet && custom ? ({ currentTarget }) => {
         const recognized = generatedCharacterSheet(currentTarget);

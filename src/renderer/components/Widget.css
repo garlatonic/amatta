@@ -47,13 +47,13 @@ html[data-view="widget"] #root {
   height: 100%;
   object-fit: contain;
 }
-/* The art has six equal tiles per row, ordered idle, request, stop. */
+/* The six-frame rows are idle, request, stop, and working. */
 .widget-pet-sprite[data-frames="sheet"] .widget-pet-image {
   position: absolute;
   left: 0;
   top: 0;
   width: 600%;
-  height: 300%;
+  height: 400%;
   max-width: none;
   image-rendering: pixelated;
 }
@@ -63,6 +63,10 @@ html[data-view="widget"] #root {
 }
 .widget-pet-sprite[data-frames="sheet"][data-pose="stop"] .widget-pet-image {
   top: -200%;
+  left: -200%;
+}
+.widget-pet-sprite[data-frames="sheet"][data-pose="working"] .widget-pet-image {
+  top: -300%;
   left: -200%;
 }
 .widget-pet-speech {
@@ -157,6 +161,11 @@ html[data-view="widget"] #root {
   --bubble-edge: #bcaaa0;
   --bubble-fill: #fff8f2;
 }
+.widget-pet-speech[data-widget-speech="working"] {
+  --bubble-edge: #9ab3c9;
+  --bubble-fill: #edf5fd;
+  color: #345166;
+}
 
 @media (prefers-color-scheme: dark) {
   .widget-pet-speech {
@@ -185,6 +194,11 @@ html[data-view="widget"] #root {
     background: #b6e4c3;
     color: #20372e;
   }
+  .widget-pet-speech[data-widget-speech="working"] {
+    --bubble-edge: #809db4;
+    --bubble-fill: #233543;
+    color: #d8eafa;
+  }
   .widget-pet-speech[data-widget-speech="error"],
   .widget-pet-speech[data-widget-speech="unknown"] {
     --bubble-edge: #9e8e83;
@@ -201,12 +215,19 @@ html[data-view="widget"] #root {
   .widget-pet-sprite[data-frames="sheet"][data-pose="idle"] .widget-pet-image {
     animation: pet-idle 4s step-end infinite;
   }
+  .widget-pet-sprite[data-frames="sheet"][data-pose="working"] .widget-pet-image {
+    animation: pet-working 1200ms steps(6, end) infinite;
+  }
   .widget-pet-sprite[data-frames="sheet"][data-pose="request"] .widget-pet-image {
     animation: pet-request 2680ms steps(5, end) infinite;
   }
   .widget-pet-sprite[data-frames="sheet"][data-pose="stop"] .widget-pet-image {
     animation: pet-stop 2560ms steps(5, end) infinite;
   }
+}
+@keyframes pet-working {
+  from { left: 0; }
+  to { left: -600%; }
 }
 @keyframes pet-twinkle {
   0%, 100% { opacity: .5; scale: .75; }

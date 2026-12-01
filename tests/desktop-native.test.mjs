@@ -66,13 +66,26 @@ test('위젯은 종료된 세션을 관측 수에서 빼고 확인 필요 세션
     observation(approval, 'approval', 'unknown', 1),
   ];
   assert.deepEqual(widgetSnapshot({ connection: 'connected', sessions }), {
-    connected: true, sessionCount: 2, attentionCount: 1, target: approval,
+    connected: true, sessionCount: 2, workingCount: 1, attentionCount: 1, target: approval,
   });
   assert.equal(widgetSnapshot({ connection: 'connected', sessions: [sessions[1]] }).target, null);
   assert.equal(widgetSnapshot({ connection: 'unavailable' }).connected, false);
   assert.equal(isSessionIdentity(approval), true);
   assert.equal(isSessionIdentity({ ...approval, path: 'local' }), false);
   assert.equal(isSessionIdentity({ ...approval, nativeSessionId: '' }), false);
+});
+
+test('위젯은 장시간 작업도 마지막 실행 상태에 따라 세고 연결이 끊기면 표시를 비운다', () => {
+  const session = { ...working, execution: 'working', freshness: 'recent', attention: 'none' };
+  const sessions = [
+    session, { ...session, nativeSessionId: 'long-running', freshness: 'stale' },
+    { ...session, nativeSessionId: 'stopped', execution: 'unknown' },
+    { ...session, nativeSessionId: 'interrupted', execution: 'interrupted' },
+    { ...session, nativeSessionId: 'ended', execution: 'ended' },
+  ];
+  assert.equal(widgetSnapshot({ connection: 'connected', sessions }).workingCount, 2);
+  assert.equal(widgetSnapshot({ connection: 'connected', sessions: [] }).workingCount, 0);
+  assert.equal(widgetSnapshot({ connection: 'unavailable', sessions }).workingCount, 0);
 });
 
 test('트레이 메뉴는 감시·알림 상태를 표시하고 네이티브 알림 클릭은 원래 세션을 연다', async () => {

@@ -268,8 +268,8 @@ async function verifyRetainedDetail(page, connectionFile, working) {
   assert.equal(await detail.getByText(working.id, { exact: true }).count(), 0);
 }
 
-async function verifyMotionCycle(widget, reaction, duration) {
-  const selector = '[data-reaction="' + reaction + '"] .widget-pet-image';
+async function verifyMotionCycle(widget, pose, duration) {
+  const selector = '[data-pose="' + pose + '"] .widget-pet-image';
   // Wait for a second real iteration. A one-shot animation or one reset by each poll cannot pass.
   await widget.waitForFunction(selector => {
     const animation = document.querySelector(selector)?.getAnimations()[0];
@@ -283,7 +283,7 @@ async function verifyMotionCycle(widget, reaction, duration) {
         frames: sprite?.dataset.frames, playback: animation?.playState, time: animation?.currentTime,
         iteration: animation?.effect?.getComputedTiming().currentIteration };
     });
-    throw new Error('위젯 반복 확인 실패 · ' + reaction + ' · ' + JSON.stringify(observed), { cause: error });
+    throw new Error('위젯 반복 확인 실패 · ' + pose + ' · ' + JSON.stringify(observed), { cause: error });
   });
   const cycle = await widget.locator(selector).evaluate(image => {
     const viewport = image.parentElement;
@@ -305,7 +305,7 @@ async function verifyMotionCycle(widget, reaction, duration) {
         aligned &&= Math.abs(column - Math.round(column)) < 0.001 &&
           Math.abs(row - Math.round(row)) < 0.001 &&
           Math.abs(frame.width / bounds.width - 6) < 0.001 &&
-          Math.abs(frame.height / bounds.height - 3) < 0.001 &&
+          Math.abs(frame.height / bounds.height - 4) < 0.001 &&
           getComputedStyle(image).transform === 'none' && getComputedStyle(viewport).transform === 'none';
         const frameColumn = Math.round(column);
         if (frameColumn !== previousColumn) lastChange = sample;
@@ -323,8 +323,8 @@ async function verifyMotionCycle(widget, reaction, duration) {
   assert.ok(cycle.repeats);
   assert.ok(cycle.aligned, '각 프레임이 위젯의 같은 영역에 온전히 표시되어야 합니다.');
   assert.deepEqual(cycle.columns, [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(cycle.rows, [{ idle: 0, request: 1, stop: 2 }[reaction]]);
-  if (reaction !== 'idle') {
+  assert.deepEqual(cycle.rows, [{ idle: 0, request: 1, stop: 2, working: 3 }[pose]]);
+  if (pose === 'request' || pose === 'stop') {
     assert.ok(Math.abs(cycle.finalRest - 2000) < 25, '알림 동작 뒤 약 2초간 마지막 자세가 유지되어야 합니다.');
   }
 }
@@ -377,9 +377,22 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   const settings = page.getByRole('button', { name: '설정', exact: true });
   await widget.bringToFront();
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
-  await verifyMotionCycle(widget, 'idle', 4000);
+  await sendHook(connection, approval, 'PostToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-a' });
+  const running = pet.locator('[data-widget-speech="working"]');
+  await running.filter({ hasText: '작업 중' }).waitFor();
+  await verifyMotionCycle(widget, 'working', 1200);
+  await widget.emulateMedia({ reducedMotion: 'reduce' });
+  await running.waitFor();
+  assert.equal(await pet.locator('[data-pose="working"]').count(), 1);
+  assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
+  await widget.emulateMedia({ reducedMotion: 'no-preference' });
 
   await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a', tool_name: 'Bash' });
+  await target('request', approval);
+  await pet.locator('[data-pose="request"]').waitFor();
+  assert.ok((await widget.evaluate(() => window.amattaWidget.readState())).workingCount > 0,
+    '다른 세션이 작업 중이어도 요청을 먼저 표시합니다.');
+  assert.equal(await running.count(), 0);
   await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
   await sendHook(connection, working, 'Stop', { turn_id: 'turn-b', stop_hook_active: false });
   await page.bringToFront();
@@ -420,6 +433,7 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await pet.click();
   await detail.getByText(working.id, { exact: true }).waitFor();
   await reaction('idle');
+  await verifyMotionCycle(widget, 'idle', 4000);
   await detail.getByText('응답 종료 신호 · 현재 진행 여부 미확인', { exact: true }).waitFor();
 
   const selected = await page.evaluate(async id => {
@@ -509,7 +523,7 @@ async function verifyFrameArtwork(image) {
     const size = image.naturalWidth / 6;
     canvas.width = canvas.height = size;
     const pen = canvas.getContext('2d');
-    return [0, 1, 2].map(row => {
+    return [0, 1, 2, 3].map(row => {
       const drawings = new Set();
       for (let column = 0; column < 6; column++) {
         pen.clearRect(0, 0, size, size);
@@ -570,12 +584,13 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   await verifyWidgetDrag(dashboard, 'bottom-right');
   await widget.waitForFunction(() => {
     const image = document.querySelector('.widget-pet-image');
-    return image?.naturalWidth === 288 && image.naturalHeight === 144;
+    return image?.naturalWidth === 288 && image.naturalHeight === 192;
   });
   const builtin = await petImage.getAttribute('src');
   await verifyFrameArtwork(petImage);
   assert.equal(await pet.getAttribute('data-reaction'), 'idle', '이전에 수신한 승인 요청을 모션으로 재생하지 않습니다.');
-  assert.equal(await pet.getAttribute('title'), '관측 중인 세션 2개, 확인 필요 1개 · 세션 상세 열기');
+  assert.match(await pet.getAttribute('title'), /작업 중/u);
+  await pet.locator('[data-pose="working"]').waitFor();
   assert.equal(await pet.locator('[data-widget-badge="attention"]').innerText(), '1');
   assert.match(await pet.locator('[data-widget-speech="attention"]').innerText(), /확인해 줄래/u);
   assert.equal(await pet.locator('[data-widget-sparkles]').count(), 0);
@@ -599,7 +614,7 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   await page.getByRole('button', { name: '캐릭터 생성', exact: true }).click();
   await widget.waitForFunction(() => {
     const image = document.querySelector('.widget-pet-image');
-    return image?.src.startsWith('data:image/png;base64,') && image.naturalWidth === 144 && image.naturalHeight === 72;
+    return image?.src.startsWith('data:image/png;base64,') && image.naturalWidth === 144 && image.naturalHeight === 96;
   });
   const generated = await petImage.getAttribute('src');
   await verifyFrameArtwork(petImage);
@@ -634,6 +649,10 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
     return image?.src.startsWith('data:image/png;base64,') && image.naturalWidth === 128 && image.naturalHeight === 64;
   });
   assert.equal(await petImage.evaluate(image => image.getAnimations().length), 0, '가져온 단일 이미지는 그대로 표시합니다.');
+  await sendHook(connection, approval, 'PreToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-after-import' });
+  await pet.locator('[data-pose="working"][data-frames="still"]').waitFor();
+  assert.match(await pet.getAttribute('aria-label'), /작업 중/u);
+  assert.equal(await petImage.evaluate(image => image.getAnimations().length), 0);
   return petImage.getAttribute('src');
 }
 
@@ -927,7 +946,7 @@ async function verify() {
     assert.equal(await page.evaluate(() => typeof window.amattaWidget), 'undefined', '대시보드에 위젯 API를 노출하지 않습니다.');
     assert.ok(await widget.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
       document.documentElement.scrollHeight <= innerHeight), '위젯은 고정 창 안에 들어갑니다.');
-    await widget.getByRole('button', { name: '관측 중인 세션 2개, 확인 필요 1개 · 세션 상세 열기' }).waitFor();
+    await widget.getByRole('button', { name: /관측 중인 세션 2개.*확인 필요 1개.*세션 상세 열기/u }).waitFor();
     await screenshot(widget, 'widget');
     await widget.getByRole('button').click();
     await detail.getByText(approval.id, { exact: true }).waitFor();

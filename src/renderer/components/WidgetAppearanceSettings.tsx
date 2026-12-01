@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Dice5, ImagePlus, PanelTop, PawPrint, RefreshCw, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import defaultCharacter from '../assets/amatta-character.png';
+import PetSprite from './PetSprite';
 import type { WidgetAppearance } from '../types';
 import { generateCharacter, importCharacter } from './character-image';
 import CharacterPrompt from './CharacterPrompt';
@@ -66,10 +66,10 @@ export default function WidgetAppearanceSettings() {
     {!appearance && !error && <p role="status" className="mt-3 text-sm text-muted-foreground">위젯 모양을 읽는 중입니다.</p>}
     {appearance?.mode === 'character' && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="grid size-20 shrink-0 place-items-center rounded-xl border bg-muted/40">
-        <img src={appearance.image ?? defaultCharacter} alt="위젯 캐릭터 미리보기" className="size-16 object-contain" />
+        <PetSprite image={appearance.image} label="위젯 캐릭터 미리보기" />
       </div>
       <div className="min-w-0 flex-1 basis-60">
-        <p className="text-sm text-muted-foreground">평소에는 4초마다 살짝 숨을 쉬고, 알림이 오면 해당 세션 상세를 볼 때까지 동작을 반복합니다.</p>
+        <p className="text-sm text-muted-foreground">기본 캐릭터와 생성한 캐릭터는 승인·입력 요청과 응답 종료 신호에 서로 다른 동작을 합니다. 해당 세션을 열 때까지 동작을 반복합니다.</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" disabled={busy}
             onClick={() => void change(() => ({ image: generateCharacter(appearance.image) }), '새 픽셀 캐릭터를 적용했습니다.')}>
@@ -89,7 +89,7 @@ export default function WidgetAppearanceSettings() {
             event.currentTarget.value = '';
             if (selected) void change(async () => ({ image: await importCharacter(selected) }), '선택한 이미지를 적용했습니다.');
           }} />
-        <p className="mt-2 text-xs text-muted-foreground">PNG, JPG, WebP · 최대 8MB</p>
+        <p className="mt-2 text-xs text-muted-foreground">PNG, JPG, WebP · 최대 8MB. 가져온 이미지는 정지 상태로 표시되며 알림은 말풍선에 나타납니다.</p>
       </div>
     </div>}
     {appearance?.mode === 'character' && <CharacterPrompt />}

@@ -14,11 +14,11 @@ test('위젯은 요청을 우선하고 같은 우선순위에서 최신 세션�
   assert.equal(reminders.record(first, 'run'), false);
   assert.ok(reminders.record(notice(b, 'input', 2), 'run'));
   assert.ok(reminders.record(notice(a, 'stop', 3), 'run'));
-  assert.deepEqual(reminders.active(), { identity: b, reaction: 'request' });
+  assert.deepEqual(reminders.active(), { identity: b, reaction: 'request', noticeType: 'input' });
   const summary = { connected: true, sessionCount: 2, attentionCount: 1, target: a };
-  for (const [mode, target, reaction] of [['simple', a, null], ['character', b, 'request']]) {
+  for (const [mode, target, reaction, noticeType] of [['simple', a, null, null], ['character', b, 'request', 'input']]) {
     const appearance = { mode, image: null };
-    assert.deepEqual(widgetWithReminder(summary, appearance, reminders), { ...summary, appearance, target, reaction });
+    assert.deepEqual(widgetWithReminder(summary, appearance, reminders), { ...summary, appearance, target, reaction, noticeType });
   }
   const batch = reminders.receipts();
   const seenA = batch.filter(item => item.identity === a).map(item => item.id);
@@ -29,7 +29,7 @@ test('위젯은 요청을 우선하고 같은 우선순위에서 최신 세션�
     assert.equal(reminders.acknowledge(b, invalid), false);
   }
   assert.ok(reminders.acknowledge(b, seenB));
-  assert.deepEqual(reminders.active(), { identity: a, reaction: 'request' });
+  assert.deepEqual(reminders.active(), { identity: a, reaction: 'request', noticeType: 'approval' });
   assert.ok(reminders.acknowledge(a, seenA));
   assert.equal(reminders.active(), null);
   assert.equal(reminders.acknowledge(a, seenA), false);
@@ -42,7 +42,7 @@ test('상세를 읽는 중 같은 종류의 새 신호가 들어오면 본 시�
   const seen = reminders.receipts().map(item => item.id);
   reminders.record(notice(a, 'approval', 3), 'run');
   assert.ok(reminders.acknowledge(a, seen));
-  assert.deepEqual(reminders.active(), { identity: a, reaction: 'request' });
+  assert.deepEqual(reminders.active(), { identity: a, reaction: 'request', noticeType: 'approval' });
   assert.equal(reminders.acknowledge(a, seen), false);
   assert.deepEqual(reminders.receipts().map(item => item.sequence), [3]);
   // The old stop was included in the read; it must not reappear.
@@ -57,7 +57,7 @@ test('알림 유형과 일시 정지를 적용하고 수집기 실행이 바뀌�
   reminders.record(notice(a, 'input', 12), 'old');
   const [old] = reminders.receipts();
   assert.ok(reminders.filter({ ...enabled, input: false }));
-  assert.deepEqual(reminders.active(), { identity: a, reaction: 'stop' });
+  assert.deepEqual(reminders.active(), { identity: a, reaction: 'stop', noticeType: 'stop' });
   reminders.record(notice(a, 'input', 1), 'new');
   const [fresh] = reminders.receipts();
   assert.ok(fresh.id > old.id);

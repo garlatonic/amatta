@@ -83,6 +83,8 @@ export interface OpenSession {
   identity: SessionIdentity;
 }
 
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 export interface WidgetAppearance {
   mode: 'simple' | 'character';
   image: string | null;
@@ -91,6 +93,7 @@ export interface WidgetAppearance {
 export type WidgetReaction = 'request' | 'stop';
 
 export interface WidgetState {
+  noticeType?: 'approval' | 'input' | 'stop' | null;
   reaction: WidgetReaction | null;
   appearance: WidgetAppearance;
   connected: boolean;

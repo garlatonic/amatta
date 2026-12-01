@@ -91,6 +91,11 @@ export async function launchRenderer(connectionFile, profile, root) {
       createPage(browser, root, { width: 1280, height: 840 }), createPage(browser, root, { width: 320, height: 48 }),
     ]);
     const settings = createSettingsStore(join(profile, 'settings.json'));
+    let theme = await settings.readTheme();
+    let systemScheme = 'light';
+    const applyTheme = () => Promise.all([page, widget].map(view =>
+      view.emulateMedia({ colorScheme: theme === 'system' ? systemScheme : theme })));
+    await applyTheme();
     let appearance = await settings.readWidgetAppearance();
     let preferences = await settings.read();
     let feed = 'unavailable';
@@ -111,6 +116,7 @@ export async function launchRenderer(connectionFile, profile, root) {
     const widgetState = () => widgetWithReminder(summary, appearance, reminders);
     const publishWidget = () => send(widget, widgetUrl, 'amatta:widget-changed', widgetState());
     let inFlight;
+    const dragPhases = [];
     const navigation = createSessionNavigation();
 
     function refresh() {
@@ -139,6 +145,12 @@ export async function launchRenderer(connectionFile, profile, root) {
       'amatta:read-session-detail': (identity, runId) =>
         dashboardVisible ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null,
       'amatta:read-settings': settings.read,
+      'amatta:read-theme': settings.readTheme,
+      'amatta:write-theme': async value => {
+        theme = await settings.writeTheme(value);
+        await applyTheme();
+        return theme;
+      },
       'amatta:write-settings': async changes => {
         const next = await settings.write(changes);
         preferences = next;
@@ -171,6 +183,7 @@ export async function launchRenderer(connectionFile, profile, root) {
     });
     await installPreload(widget, widgetUrl, join(root, 'src/preload/widget.cjs'), {
       'amatta:read-widget': widgetState,
+      'amatta:widget-drag': (phase, offset) => { dragPhases.push({ phase, offset }); },
       'amatta:widget-open': async identity => {
         if (identity !== null) {
           if (!isSessionIdentity(identity)) return false;
@@ -197,6 +210,11 @@ export async function launchRenderer(connectionFile, profile, root) {
     console.log('브라우저 렌더러', installed.name, browser.version());
     return {
       page, widget,
+      setSystemScheme: async value => {
+        systemScheme = value;
+        await applyTheme();
+      },
+      readDragPhases: () => dragPhases.splice(0),
       resize: (width, height) => page.setViewportSize({ width, height }),
       captureClipboard: () => () => writes.slice(),
       closeWindow: () => setDashboardVisible(false), close,

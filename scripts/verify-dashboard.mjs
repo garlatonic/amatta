@@ -134,8 +134,11 @@ async function sendHook(connectionFile, session, kind, fields = {}, toolId = 'co
   assert.equal(stdout + stderr, '');
 }
 
-async function verifyToolFilter(page, connection, working) {
+async function verifyToolFilter({ page, widget }, connection, working) {
+  await page.evaluate(() => window.amatta.writeSettings({ paused: false }));
   await sendHook(connection, working, 'Elicitation', { prompt_id: 'claude-prompt' }, 'claude-code');
+  await widget.locator('[data-widget-speech="request"]').filter({ hasText: '입력 요청 발생!' }).waitFor();
+  await page.evaluate(() => window.amatta.writeSettings({ paused: true }));
   const filter = page.getByLabel('도구 필터', { exact: true });
   const detail = page.locator('#session-detail');
   await filter.getByRole('radio', { name: 'Claude Code', exact: true }).click();
@@ -185,29 +188,63 @@ async function verifyRetainedDetail(page, connectionFile, working) {
 }
 
 async function verifyMotionCycle(widget, reaction, duration) {
-  const selector = '[data-reaction="' + reaction + '"] .widget-pet-sprite';
+  const selector = '[data-reaction="' + reaction + '"] .widget-pet-image';
   // Wait for a second real iteration. A one-shot animation or one reset by each poll cannot pass.
   await widget.waitForFunction(selector => {
     const animation = document.querySelector(selector)?.getAnimations()[0];
     return animation?.effect.getComputedTiming().currentIteration >= 1;
-  }, selector, { timeout: duration + 6500, polling: 80 });
-  const cycle = await widget.locator(selector).evaluate(sprite => {
-    const effect = sprite.getAnimations()[0].effect;
-    const frames = effect.getKeyframes();
-    return {
-      duration: effect.getTiming().duration, repeats: effect.getTiming().iterations === Infinity,
-      moving: frames.map(frame => frame.transform !== 'none'),
-      finalRest: (1 - frames.at(-2).computedOffset) * effect.getTiming().duration,
-    };
+  }, selector, { timeout: duration + 6500, polling: 80 }).catch(async error => {
+    const observed = await widget.evaluate(() => {
+      const pet = document.querySelector('[data-widget-mode]');
+      const sprite = pet?.querySelector('.widget-pet-sprite');
+      const animation = sprite?.querySelector('img').getAnimations()[0];
+      return { visibility: document.visibilityState, focused: document.hasFocus(), reaction: pet?.dataset.reaction,
+        frames: sprite?.dataset.frames, playback: animation?.playState, time: animation?.currentTime,
+        iteration: animation?.effect?.getComputedTiming().currentIteration };
+    });
+    throw new Error('위젯 반복 확인 실패 · ' + reaction + ' · ' + JSON.stringify(observed), { cause: error });
+  });
+  const cycle = await widget.locator(selector).evaluate(image => {
+    const viewport = image.parentElement;
+    const bounds = viewport.getBoundingClientRect();
+    const animation = image.getAnimations()[0];
+    const time = animation.currentTime;
+    const { duration, iterations } = animation.effect.getTiming();
+    const columns = new Set();
+    const rows = new Set();
+    let aligned = true;
+    let previousColumn;
+    let lastChange = 0;
+    try {
+      for (let sample = 0; sample < duration; sample += 10) {
+        animation.currentTime = sample;
+        const frame = image.getBoundingClientRect();
+        const column = (bounds.left - frame.left) / bounds.width;
+        const row = (bounds.top - frame.top) / bounds.height;
+        aligned &&= Math.abs(column - Math.round(column)) < 0.001 &&
+          Math.abs(row - Math.round(row)) < 0.001 &&
+          Math.abs(frame.width / bounds.width - 6) < 0.001 &&
+          Math.abs(frame.height / bounds.height - 3) < 0.001 &&
+          getComputedStyle(image).transform === 'none' && getComputedStyle(viewport).transform === 'none';
+        const frameColumn = Math.round(column);
+        if (frameColumn !== previousColumn) lastChange = sample;
+        previousColumn = frameColumn;
+        columns.add(frameColumn);
+        rows.add(Math.round(row));
+      }
+    } finally {
+      animation.currentTime = time;
+    }
+    return { duration, repeats: iterations === Infinity, aligned, rows: [...rows], columns: [...columns].sort(),
+      finalRest: duration - lastChange };
   });
   assert.equal(cycle.duration, duration);
   assert.ok(cycle.repeats);
-  if (reaction === 'idle') {
-    assert.ok(cycle.moving.includes(true), '기본 모션이 실제 자세를 바꿉니다.');
-  } else {
-    assert.ok(Math.abs(cycle.finalRest - 2000) < 20, '동작 뒤 약 2초간 기본 자세가 유지됩니다.');
-    assert.deepEqual(cycle.moving.slice(-2), [false, false]);
-    if (reaction === 'request') assert.deepEqual(cycle.moving.slice(0, 5), [false, true, false, true, false]);
+  assert.ok(cycle.aligned, '각 프레임이 위젯의 같은 영역에 온전히 표시되어야 합니다.');
+  assert.deepEqual(cycle.columns, [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(cycle.rows, [{ idle: 0, request: 1, stop: 2 }[reaction]]);
+  if (reaction !== 'idle') {
+    assert.ok(Math.abs(cycle.finalRest - 2000) < 25, '알림 동작 뒤 약 2초간 마지막 자세가 유지되어야 합니다.');
   }
 }
 
@@ -219,6 +256,23 @@ async function waitForBridgeState(read, matches, description) {
     await delay(80);
   } while (performance.now() < deadline);
   assert.fail(description);
+}
+
+async function verifyStars(pet, color) {
+  const stars = pet.locator('[data-widget-sparkles="' + color + '"] .widget-pet-star');
+  const styles = await stars.evaluateAll(stars => stars.map(star => {
+    const css = getComputedStyle(star);
+    const animation = star.getAnimations()[0];
+    return { rgb: css.backgroundColor.match(/\d+/gu).map(Number), delay: css.animationDelay,
+      repeats: animation?.effect.getTiming().iterations === Infinity,
+      opacityLevels: new Set(animation?.effect.getKeyframes().map(frame => frame.opacity)).size };
+  }));
+  assert.equal(styles.length, 3);
+  assert.equal(new Set(styles.map(star => star.delay)).size, 3);
+  for (const { rgb: [r, g, b], repeats, opacityLevels } of styles) {
+    assert.ok(color === 'amber' ? r > g && g > b : g > r && g > b, '반응마다 지정한 별 색상이 적용되어야 합니다.');
+    assert.ok(repeats && opacityLevels > 1, '별의 밝기가 반복해서 변해야 합니다.');
+  }
 }
 
 async function verifyUnseenReactions(dashboard, connection, approval, working, ended) {
@@ -244,10 +298,36 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await detail.getByText(ended.id, { exact: true }).waitFor();
   await target('request', approval);
   await verifyMotionCycle(widget, 'request', 2680);
+  const speech = pet.locator('[data-widget-speech="request"]');
+  assert.match(await speech.innerText(), /승인 요청 발생!/u);
+  await verifyStars(pet, 'amber');
+  assert.ok(await speech.evaluate(bubble => {
+    const b = bubble.getBoundingClientRect();
+    const p = document.querySelector('.widget-pet-sprite').getBoundingClientRect();
+    return b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= p.top;
+  }), '말풍선 전체가 캐릭터 위에 보여야 합니다.');
+  if (screenshotDir) {
+    await pet.evaluate(button => button.blur());
+    const animation = await pet.locator('.widget-pet-image').evaluateHandle(image => image.getAnimations()[0]);
+    try {
+      await animation.evaluate(a => { a.pause(); a.currentTime = 360; });
+      await screenshot(widget, 'widget-pet-bubble', { animations: 'allow', omitBackground: true, scale: 'css' });
+    } finally {
+      await animation.evaluate(a => a.play());
+      await animation.dispose();
+    }
+  }
   await pet.click();
   await detail.getByText(approval.id, { exact: true }).waitFor();
   await target('stop', working);
   await verifyMotionCycle(widget, 'stop', 2560);
+  await page.evaluate(() => window.amatta.writeTheme('dark'));
+  await verifyThemeApplied(dashboard, 'dark');
+  await verifyStars(pet, 'green');
+  assert.equal(await widget.locator('body').evaluate(e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await screenshot(widget, 'widget-stop-dark', { omitBackground: true, scale: 'css' });
+  await page.evaluate(() => window.amatta.writeTheme('light'));
+  await verifyThemeApplied(dashboard, 'light');
   await pet.click();
   await detail.getByText(working.id, { exact: true }).waitFor();
   await reaction('idle');
@@ -269,11 +349,16 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await sendHook(connection, working, 'PermissionRequest', { turn_id: 'turn-b', tool_name: 'Bash' });
   await target('request', working);
   await reaction('request');
-  assert.equal(await pet.locator('.widget-pet-sprite').evaluate(sprite => sprite.getAnimations().length), 0);
+  const image = pet.locator('.widget-pet-image');
+  assert.equal(await pet.locator('[data-widget-sparkles="amber"] .widget-pet-star').count(), 3);
+  assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
+  const requestPose = await image.evaluate(element => getComputedStyle(element).top);
   await pet.click();
   await detail.getByText('승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인', { exact: true }).waitFor();
   await reaction('idle');
-  assert.equal(await pet.locator('.widget-pet-sprite').evaluate(sprite => sprite.getAnimations().length), 0);
+  assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
+  assert.notEqual(await image.evaluate(element => getComputedStyle(element).top), requestPose,
+    '동작 줄이기에서도 요청과 평소 자세를 구분해야 합니다.');
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
 
   await settings.click();
@@ -294,6 +379,93 @@ async function verifyWidgetSize(dashboard, width, height) {
   if (!rendererOnly) assert.deepEqual(await dashboard.widgetLimits(), [[width, height], [width, height]]);
 }
 
+async function verifyThemeApplied({ page, widget }, scheme) {
+  await Promise.all([page, widget].map(view => view.waitForFunction(expected =>
+    matchMedia('(prefers-color-scheme: dark)').matches === (expected === 'dark') &&
+    getComputedStyle(document.documentElement).colorScheme === expected, scheme)));
+}
+
+async function verifyThemeOptions(dashboard) {
+  const { page, widget } = dashboard;
+  const group = page.getByRole('radiogroup', { name: '화면 테마', exact: true });
+  await group.getByRole('radio', { name: '시스템', checked: true }).waitFor();
+  assert.deepEqual(await group.getByRole('radio').allInnerTexts(), ['라이트', '다크', '시스템']);
+  assert.equal(await page.evaluate(() => window.amatta.readTheme()), 'system');
+  const systemIsDark = rendererOnly ? false : await dashboard.nativeThemeIsDark();
+  await verifyThemeApplied(dashboard, systemIsDark ? 'dark' : 'light');
+  const backgrounds = () => Promise.all([page.locator('body'), widget.locator('button[data-widget-mode]')]
+    .map(element => element.evaluate(e => getComputedStyle(e).backgroundColor)));
+  await group.getByRole('radio', { name: '라이트' }).click();
+  await verifyThemeApplied(dashboard, 'light');
+  const light = await backgrounds();
+  await group.getByRole('radio', { name: '다크' }).click();
+  await verifyThemeApplied(dashboard, 'dark');
+  const dark = await backgrounds();
+  assert.ok(light.every((value, i) => value !== dark[i]), '두 창의 배경색이 선택한 테마를 따라야 합니다.');
+  await group.getByRole('radio', { name: '시스템' }).click();
+  await verifyThemeApplied(dashboard, systemIsDark ? 'dark' : 'light');
+  if (rendererOnly) {
+    await dashboard.setSystemScheme('dark');
+    await verifyThemeApplied(dashboard, 'dark');
+    await dashboard.setSystemScheme('light');
+    await verifyThemeApplied(dashboard, 'light');
+  }
+  await group.getByRole('radio', { name: '라이트' }).click();
+  await verifyThemeApplied(dashboard, 'light');
+}
+
+async function verifyFrameArtwork(image) {
+  const uniqueFrames = await image.evaluate(image => {
+    const canvas = document.createElement('canvas');
+    const size = image.naturalWidth / 6;
+    canvas.width = canvas.height = size;
+    const pen = canvas.getContext('2d');
+    return [0, 1, 2].map(row => {
+      const drawings = new Set();
+      for (let column = 0; column < 6; column++) {
+        pen.clearRect(0, 0, size, size);
+        pen.drawImage(image, column * size, row * size, size, size, 0, 0, size, size);
+        drawings.add(canvas.toDataURL());
+      }
+      return drawings.size;
+    });
+  });
+  assert.ok(uniqueFrames.every(count => count >= 3), '각 반응에는 서로 다른 그림이 적어도 세 장 필요합니다.');
+}
+
+async function verifyWidgetDrag(dashboard, corner) {
+  const { widget, page } = dashboard;
+  const grab = corner === 'top-left' ? { x: 30, y: 20 } : { x: 76, y: 80 };
+  // Playwright injects pointer events into Chromium. Supply the matching desktop
+  // cursor separately so testing a screen edge never moves the user's mouse.
+  const drag = rendererOnly ? null : await dashboard.prepareDrag(corner);
+  dashboard.readDragPhases?.();
+  try {
+    await widget.mouse.move(grab.x, grab.y);
+    await widget.mouse.down();
+    await widget.mouse.move(grab.x + 15, grab.y + 12);
+    await widget.mouse.up();
+    await widget.evaluate(() => window.amattaWidget.readState());
+    if (drag) {
+      await waitForBridgeState(() => drag.evaluate(d => {
+        const b = d.win.getBounds();
+        return Math.abs(b.x - d.expected.x) <= 1 && Math.abs(b.y - d.expected.y) <= 1;
+      }), moved => moved, '끌어 놓은 위젯이 디스플레이 작업 영역 경계에 맞아야 합니다.');
+    } else {
+      const phases = dashboard.readDragPhases();
+      assert.deepEqual(phases[0], { phase: 'start', offset: grab });
+      assert.ok(phases.some(item => item.phase === 'move'));
+      assert.equal(phases.at(-1).phase, 'end');
+    }
+    assert.ok(await page.getByRole('heading', { name: '위젯 모양' }).isVisible(), '드래그 후에는 세션을 열지 않습니다.');
+  } finally {
+    if (drag) {
+      await drag.evaluate(d => d.restore());
+      await drag.dispose();
+    }
+  }
+}
+
 async function verifyWidgetAppearance(dashboard, directory, connection, approval, working, ended) {
   const { page, widget } = dashboard;
   const simple = page.getByRole('radio', { name: '심플형', exact: true });
@@ -302,32 +474,53 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   const petImage = pet.locator('img');
   await page.getByRole('heading', { name: '위젯 모양' }).waitFor();
   assert.equal(await simple.isChecked(), true);
+  await verifyWidgetDrag(dashboard, 'top-left');
   await character.click();
-  await verifyWidgetSize(dashboard, 100, 88);
-  await widget.waitForFunction(() => document.querySelector('.widget-pet-image')?.naturalWidth > 0);
+  await verifyWidgetSize(dashboard, 152, 116);
+  await pet.waitFor();
+  await verifyWidgetDrag(dashboard, 'bottom-right');
+  await widget.waitForFunction(() => {
+    const image = document.querySelector('.widget-pet-image');
+    return image?.naturalWidth === 288 && image.naturalHeight === 144;
+  });
   const builtin = await petImage.getAttribute('src');
+  await verifyFrameArtwork(petImage);
   assert.equal(await pet.getAttribute('data-reaction'), 'idle', '이전에 수신한 승인 요청을 모션으로 재생하지 않습니다.');
   assert.equal(await pet.getAttribute('title'), '관측 중인 세션 2개, 확인 필요 1개 · 세션 상세 열기');
   assert.equal(await pet.locator('[data-widget-badge="attention"]').innerText(), '1');
+  assert.match(await pet.locator('[data-widget-speech="attention"]').innerText(), /확인해 줄래/u);
+  assert.equal(await pet.locator('[data-widget-sparkles]').count(), 0);
   assert.ok(await widget.evaluate(() => [document.documentElement, document.body, document.getElementById('root')].every(
     element => getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)')), '캐릭터 주변 바탕은 투명해야 합니다.');
   await screenshot(widget, 'widget-character');
   await captureCharacterBackdrops(widget);
-  await pet.click();
+  if (screenshotDir) {
+    await page.getByRole('radio', { name: '다크', exact: true }).click();
+    await verifyThemeApplied(dashboard, 'dark');
+    await screenshot(page, 'settings-dark');
+    await page.getByRole('radio', { name: '라이트', exact: true }).click();
+    await verifyThemeApplied(dashboard, 'light');
+  }
+  await pet.press('Enter');
   await page.locator('#session-detail').getByText(approval.id, { exact: true }).waitFor();
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await waitForBridgeState(() => page.evaluate(() => window.amatta.readState()),
     state => state.notificationFeed === 'connected', '알림 스트림이 연결되어야 합니다.');
   await verifyUnseenReactions(dashboard, connection, approval, working, ended);
   await page.getByRole('button', { name: '캐릭터 생성', exact: true }).click();
-  await widget.waitForFunction(() => document.querySelector('.widget-pet-image')?.src.startsWith('data:image/png;base64,'));
+  await widget.waitForFunction(() => {
+    const image = document.querySelector('.widget-pet-image');
+    return image?.src.startsWith('data:image/png;base64,') && image.naturalWidth === 144 && image.naturalHeight === 72;
+  });
   const generated = await petImage.getAttribute('src');
+  await verifyFrameArtwork(petImage);
+  await verifyMotionCycle(widget, 'idle', 4000);
   await simple.click();
   await widget.locator('button[data-widget-mode="simple"]').waitFor();
   await verifyWidgetSize(dashboard, 320, 48);
   await character.click();
   await pet.waitFor();
-  assert.equal(await petImage.getAttribute('src'), generated);
+  await widget.waitForFunction(src => document.querySelector('.widget-pet-image')?.getAttribute('src') === src, generated);
   await page.getByRole('button', { name: '기본 캐릭터로 복원', exact: true }).click();
   await widget.waitForFunction(src => document.querySelector('.widget-pet-image')?.getAttribute('src') === src, builtin);
 
@@ -351,6 +544,7 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
     const image = document.querySelector('.widget-pet-image');
     return image?.src.startsWith('data:image/png;base64,') && image.naturalWidth === 128 && image.naturalHeight === 64;
   });
+  assert.equal(await petImage.evaluate(image => image.getAnimations().length), 0, '가져온 단일 이미지는 그대로 표시합니다.');
   return petImage.getAttribute('src');
 }
 
@@ -421,6 +615,9 @@ async function launchElectron(connectionFile, profile) {
       if (!page || !widget) await delay(50);
     }
     assert.ok(page && widget, '대시보드와 위젯 창이 열려야 합니다.');
+    // Let Electron's nativeTheme control the media query in the actual windows.
+    // Playwright otherwise emulates light mode for pages it attaches to.
+    await Promise.all([page, widget].map(view => view.emulateMedia({ colorScheme: null })));
     const configuration = await application.evaluate(({ app, BrowserWindow }) => {
       const windows = BrowserWindow.getAllWindows();
       const top = windows.find(item => item.webContents.getURL().endsWith('?view=widget'));
@@ -436,12 +633,31 @@ async function launchElectron(connectionFile, profile) {
     assert.equal(configuration.sandboxDisabled, false);
     return {
       page, widget, pid: appInfo.pid,
+      nativeThemeIsDark: () => application.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors),
       widgetVisible: () => application.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget')).isVisible()),
       widgetLimits: () => application.evaluate(({ BrowserWindow }) => {
         const top = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget'));
         return [top.getMinimumSize(), top.getMaximumSize()];
       }),
+      widgetBounds: () => application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget')).getBounds()),
+      prepareDrag: corner => application.evaluateHandle(({ BrowserWindow, screen }, corner) => {
+        const win = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget'));
+        const bounds = win.getBounds();
+        const area = screen.getDisplayMatching(bounds).workArea;
+        const cursor = { x: area.x, y: area.y };
+        const expected = { ...cursor };
+        if (corner === 'bottom-right') {
+          cursor.x += area.width - 1;
+          cursor.y += area.height - 1;
+          expected.x += area.width - bounds.width;
+          expected.y += area.height - bounds.height;
+        }
+        const original = screen.getCursorScreenPoint;
+        screen.getCursorScreenPoint = () => cursor;
+        return { win, expected, restore: () => { screen.getCursorScreenPoint = original; } };
+      }, corner),
       resize: (width, height) => application.evaluate(({ BrowserWindow }, size) => {
         BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/index.html')).setSize(size.width, size.height);
       }, { width, height }),
@@ -640,6 +856,8 @@ async function verify() {
     await page.getByRole('button', { name: '설정', exact: true }).click();
     await firstFont(page.locator('label[for="preference-paused"]'));
     await assertAligned(page, ['.context-title', '#settings-title', '#notifications-heading', '#collector-heading', 'label[for="preference-paused"]']);
+    stage = '두 창의 라이트·다크·시스템 테마';
+    await verifyThemeOptions(dashboard);
     stage = '위젯 외형 전환·파일 가져오기·캐릭터 생성 및 실시간 모션';
     const importedCharacter = await verifyWidgetAppearance(dashboard, directory, connection, approval, working, ended);
     stage = '기본·사용자 이미지 생성 프롬프트 미리보기와 복사';
@@ -647,6 +865,13 @@ async function verify() {
     stage = '알림 설정 변경 및 저장';
     await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
     await widget.locator('[data-reaction="stop"]').waitFor();
+    const stopBubble = widget.locator('[data-widget-speech="stop"]');
+    assert.match(await stopBubble.innerText(), /종료 신호야!/u);
+    const lightBubble = await stopBubble.evaluate(b => getComputedStyle(b).backgroundColor);
+    await page.getByRole('radio', { name: '다크', exact: true }).click();
+    await verifyThemeApplied(dashboard, 'dark');
+    assert.notEqual(await stopBubble.evaluate(b => getComputedStyle(b).backgroundColor), lightBubble,
+      '캐릭터 말풍선에도 선택한 테마가 표시되어야 합니다.');
     for (const [name, checked] of [['전체 알림 일시 정지', true], ['응답 종료 신호', false], ['알림 상세 요약', true]]) {
       const control = page.getByRole('switch', { name, exact: true });
       assert.equal(await control.isChecked(), !checked);
@@ -670,9 +895,15 @@ async function verify() {
       await widget.getByRole('button').click();
       await detail.getByText(working.id, { exact: true }).waitFor();
     }
+    const savedBounds = rendererOnly ? null : await dashboard.widgetBounds();
     await dashboard.close();
     dashboard = null;
     dashboard = await launch(connection, profile);
+    if (savedBounds) {
+      await waitForBridgeState(dashboard.widgetVisible, visible => visible, '재실행한 위젯이 표시되어야 합니다.');
+      await verifyWidgetSize(dashboard, 152, 116);
+      assert.deepEqual(await dashboard.widgetBounds(), savedBounds, '다시 실행하면 위젯 위치를 복원합니다.');
+    }
     page = dashboard.page;
     await row(working).click();
     await page.locator('#session-detail').getByText('응답 종료 신호 · 현재 진행 여부 미확인', { exact: true }).waitFor();
@@ -683,6 +914,8 @@ async function verify() {
     await row(working).waitFor();
     await page.getByRole('button', { name: '설정', exact: true }).click();
     await page.getByRole('radio', { name: '캐릭터형', checked: true, exact: true }).waitFor();
+    await page.getByRole('radio', { name: '다크', checked: true, exact: true }).waitFor();
+    await verifyThemeApplied(dashboard, 'dark');
     await dashboard.widget.waitForFunction(src =>
       document.querySelector('.widget-pet-image')?.getAttribute('src') === src &&
       document.querySelector('[data-widget-mode="character"]')?.dataset.reaction === 'idle', importedCharacter);
@@ -693,7 +926,7 @@ async function verify() {
     stage = '세션별 요약·상세 분리와 보관 한도 표시';
     await verifyRetainedDetail(page, connection, working);
     stage = '같은 ID를 가진 Codex·Claude Code 세션의 도구 필터와 상세';
-    await verifyToolFilter(page, connection, working);
+    await verifyToolFilter(dashboard, connection, working);
     if (!rendererOnly) {
       stage = '전용 프로필에서 앱 자체 수집기 시작·종료와 두 번째 실행';
       await dashboard.close();

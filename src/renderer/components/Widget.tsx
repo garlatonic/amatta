@@ -1,39 +1,39 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { ArrowUpRight, CircleAlert, Layers2, Terminal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { WidgetReaction, WidgetState } from '../types';
-import defaultCharacter from '../assets/amatta-character.png';
-import './Widget.css';
+import PetSprite from './PetSprite';
 
-function CharacterWidget({ image, reaction, connected, attentionCount, label, error, onOpen }: {
-  image: string | null;
+function PetSpeech({ reaction, requestLabel, connected, attentionCount, error }: {
   reaction: WidgetReaction | null;
+  requestLabel: string;
   connected: boolean;
   attentionCount: number;
-  label: string;
   error: string;
-  onOpen: () => void;
 }) {
-  return <Button type="button" variant="ghost" className="widget-pet" onClick={onOpen}
-    data-widget-mode="character" data-reaction={reaction ?? 'idle'} aria-label={label} title={error || label}>
-    <span className="widget-pet-sprite" aria-hidden="true">
-      <img className="widget-pet-image" src={image || defaultCharacter} alt="" draggable={false}
-        onError={({ currentTarget }) => {
-          if (currentTarget.getAttribute('src') !== defaultCharacter) currentTarget.src = defaultCharacter;
-        }} />
-    </span>
-    {error ? <><span className="widget-pet-badge" data-widget-badge="error" aria-hidden="true">!</span>
-      <span role="status" className="sr-only">{error}</span></> :
-      !connected ? <span className="widget-pet-badge" data-widget-badge="unknown" aria-hidden="true">?</span> :
-      attentionCount > 0 && <span className="widget-pet-badge" data-widget-badge="attention" aria-hidden="true">
-        {attentionCount > 99 ? '99+' : attentionCount}
-      </span>}
-  </Button>;
+  const kind = error ? 'error' : !connected ? 'unknown' : reaction ?? (attentionCount > 0 ? 'attention' : null);
+  if (!kind) return null;
+  const text = {
+    request: requestLabel + ' 발생!', stop: '종료 신호야!', attention: '확인해 줄래?',
+    unknown: '연결 미확인', error: '열지 못했어…',
+  };
+  const sparkles = kind === 'request' ? 'amber' : kind === 'stop' ? 'green' : null;
+  return <span className="widget-pet-speech" data-widget-speech={kind} aria-hidden="true">
+    {text[kind]}
+    {connected && !error && attentionCount > 0 && <b data-widget-badge="attention">
+      {attentionCount > 99 ? '99+' : attentionCount}
+    </b>}
+    {sparkles && <span data-widget-sparkles={sparkles}>
+      <i className="widget-pet-star" /><i className="widget-pet-star" /><i className="widget-pet-star" />
+    </span>}
+  </span>;
 }
 
 export default function Widget() {
   const [state, setState] = useState<WidgetState | null>(null);
   const [openError, setOpenError] = useState('');
+  const gesture = useRef<{ id: number; x: number; y: number; dragged: boolean } | null>(null);
+  const suppressClick = useRef(false);
   useEffect(() => {
     let current = true;
     let receivedChange = false;
@@ -45,7 +45,14 @@ export default function Widget() {
     void window.amattaWidget.readState().then(initial => {
       if (current && !receivedChange) setState(initial);
     }).catch(() => {});
-    return () => { current = false; unsubscribe(); };
+    return () => {
+      current = false;
+      unsubscribe();
+      if (gesture.current) {
+        gesture.current = null;
+        void window.amattaWidget.setDragPhase('end').catch(() => {});
+      }
+    };
   }, []);
 
   const connected = state?.connected === true;
@@ -61,12 +68,54 @@ export default function Widget() {
       setOpenError('대시보드를 열 수 없습니다.');
     }
   }
+  function pointerDown(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0 || gesture.current) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    gesture.current = { id: event.pointerId, x: event.screenX, y: event.screenY, dragged: false };
+    suppressClick.current = false;
+    void window.amattaWidget.setDragPhase('start', { x: event.clientX, y: event.clientY }).catch(() => {});
+  }
+  function pointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const active = gesture.current;
+    if (!active || active.id !== event.pointerId) return;
+    if (!active.dragged && Math.hypot(event.screenX - active.x, event.screenY - active.y) < 5) return;
+    active.dragged = true;
+    void window.amattaWidget.setDragPhase('move').catch(() => {});
+  }
+  function finishPointer(event: PointerEvent<HTMLButtonElement>) {
+    const active = gesture.current;
+    if (!active || active.id !== event.pointerId) return;
+    if (!active.dragged && event.type === 'pointerup') pointerMove(event);
+    suppressClick.current = active.dragged || event.type !== 'pointerup';
+    gesture.current = null;
+    void window.amattaWidget.setDragPhase('end').catch(() => {});
+  }
+  function activate(event: MouseEvent<HTMLButtonElement>) {
+    if (event.detail > 0 && suppressClick.current) {
+      suppressClick.current = false;
+      return;
+    }
+    void openDashboard();
+  }
+  const interactions = {
+    onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: finishPointer,
+    onPointerCancel: finishPointer, onLostPointerCapture: finishPointer, onClick: activate,
+    'aria-description': '끌어서 위젯 위치를 바꿀 수 있습니다.',
+  };
   const label = counts + ' · ' + action;
   if (state?.appearance.mode === 'character') {
-    return <CharacterWidget image={state.appearance.image} reaction={state.reaction} connected={connected} attentionCount={state.attentionCount}
-      label={label} error={openError} onOpen={() => void openDashboard()} />;
+    const { reaction } = state;
+    const requestLabel = state.noticeType === 'approval' ? '승인 요청' : state.noticeType === 'input' ? '입력 요청' : '요청';
+    const signal = reaction === 'request' ? requestLabel : '응답 종료 신호';
+    const description = reaction ? signal + ' · ' + label : label;
+    return <Button {...interactions} type="button" variant="ghost" className="widget-pet" data-widget-mode="character"
+      data-reaction={reaction ?? 'idle'} aria-label={description} title={openError || description}>
+      <PetSpeech reaction={reaction} requestLabel={requestLabel} connected={connected} attentionCount={state.attentionCount} error={openError} />
+      <PetSprite image={state.appearance.image} reaction={reaction} />
+      {openError && <span role="status" className="sr-only">{openError}</span>}
+    </Button>;
   }
-  return <Button type="button" variant="ghost" data-widget-mode="simple" onClick={() => void openDashboard()}
+  return <Button {...interactions} type="button" variant="ghost" data-widget-mode="simple"
     className="h-dvh w-full justify-between gap-2 rounded-xl border border-border bg-background px-3 text-foreground focus-visible:ring-inset"
     aria-label={label} title={openError || label}>
     <span className="flex items-center gap-2">
@@ -76,7 +125,7 @@ export default function Widget() {
     {openError ? <span role="status" className="truncate text-xs">{openError}</span> :
       <span className="flex items-center gap-3 text-xs tabular-nums">
         <span className="flex items-center gap-1 text-muted-foreground"><Layers2 aria-hidden="true" />관측 <b>{observed}</b></span>
-        <span className={'flex items-center gap-1 ' + (connected && state.attentionCount > 0 ? 'text-amber-800' : 'text-muted-foreground')}>
+        <span className={'flex items-center gap-1 ' + (connected && state.attentionCount > 0 ? 'text-attention' : 'text-muted-foreground')}>
           <CircleAlert aria-hidden="true" />확인 필요 <b>{attention}</b>
         </span>
       </span>}

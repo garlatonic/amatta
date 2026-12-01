@@ -48,14 +48,14 @@ export function createWidgetReminders() {
     for (const { identity, notices } of sessions.values()) {
       for (const { type, id } of notices.values()) {
         if (type === 'stop') {
-          if (!newestStop || id > newestStop.id) newestStop = { id, identity };
+          if (!newestStop || id > newestStop.id) newestStop = { id, identity, type };
         } else if (!newestRequest || id > newestRequest.id) {
-          newestRequest = { id, identity };
+          newestRequest = { id, identity, type };
         }
       }
     }
-    if (newestRequest) return { identity: newestRequest.identity, reaction: 'request' };
-    return newestStop ? { identity: newestStop.identity, reaction: 'stop' } : null;
+    const chosen = newestRequest ?? newestStop;
+    return chosen ? { identity: chosen.identity, reaction: chosen.type === 'stop' ? 'stop' : 'request', noticeType: chosen.type } : null;
   }
 
   function receipts() {
@@ -100,7 +100,8 @@ export function createWidgetReminders() {
 
 export function widgetWithReminder(summary, appearance, reminders) {
   const active = appearance.mode === 'character' ? reminders.active() : null;
-  return { ...summary, appearance, target: active?.identity ?? summary.target, reaction: active?.reaction ?? null };
+  return { ...summary, appearance, target: active?.identity ?? summary.target,
+    reaction: active?.reaction ?? null, noticeType: active?.noticeType ?? null };
 }
 
 export function pruneWidgetReminders(state, captured, reminders) {

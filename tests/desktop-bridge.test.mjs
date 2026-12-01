@@ -182,6 +182,27 @@ test('알림 설정은 변경 순서대로 저장되고 앱을 다시 열어도 
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { ...last, widgetVisible: true });
 });
 
+test('테마 기본값과 선택을 복원하고 다른 설정의 동시 변경을 보존한다', async t => {
+  const file = join(await workspace(t), 'settings.json');
+  const store = createSettingsStore(file);
+  assert.equal(await store.readTheme(), 'system');
+  await writeFile(file, JSON.stringify({ paused: true, locale: 'ko-KR' }));
+  assert.equal(await store.readTheme(), 'system');
+  await Promise.all([store.writeTheme('light'), store.writeWidgetVisible(false), store.writeTheme('dark')]);
+  const restarted = createSettingsStore(file);
+  assert.equal(await restarted.readTheme(), 'dark');
+  assert.equal(await restarted.readWidgetVisible(), false);
+  assert.equal((await restarted.read()).paused, true);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).locale, 'ko-KR');
+  for (const invalid of [null, 'auto', '', {}]) await assert.rejects(store.writeTheme(invalid));
+  assert.equal(await store.readTheme(), 'dark');
+  assert.equal(await store.writeTheme('system'), 'system');
+  assert.equal(await restarted.readTheme(), 'system');
+  await writeFile(file, JSON.stringify({ paused: true, theme: 'broken' }));
+  assert.equal(await restarted.readTheme(), 'system');
+  assert.equal((await restarted.read()).paused, true);
+});
+
 test('기존 설정을 읽고 트레이·위젯·설정 화면의 동시 변경을 함께 보존한다', async t => {
   const file = join(await workspace(t), 'settings.json');
   await writeFile(file, JSON.stringify({ paused: true, stop: false, approval: true, input: false, locale: 'ko-KR' }));

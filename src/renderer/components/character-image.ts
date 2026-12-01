@@ -71,11 +71,13 @@ const coats = [
   { o: '#d9959b', s: '#b67485', l: '#ffe2d4' },
 ];
 
+function palette(coat: typeof coats[number]): Record<string, string> {
+  return { ...coat, '#': '#403a41', e: '#302d37', '.': '#fff9e9', n: '#734953', p: '#e59a93' };
+}
+
 function drawCharacter(index: number) {
   const sprite = sprites[Math.floor(index / coats.length)];
-  const colors: Record<string, string> = {
-    ...coats[index % coats.length], '#': '#403a41', e: '#302d37', '.': '#fff9e9', n: '#734953', p: '#e59a93',
-  };
+  const colors = palette(coats[index % coats.length]);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 96;
   const context = canvas.getContext('2d');
@@ -98,6 +100,98 @@ export function generateCharacter(previous: string | null) {
   const index = Math.floor(Math.random() * count);
   const image = drawCharacter(index);
   return image === previous ? drawCharacter((index + 1) % count) : image;
+}
+
+// Saved pets from earlier versions contain only a PNG. Match the original pixels,
+// since different browser versions can encode the same drawing differently.
+function matchCharacter(image: HTMLImageElement) {
+  if (image.naturalWidth !== 96 || image.naturalHeight !== 96) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.drawImage(image, 0, 0);
+  const pixels = new DataView(context.getImageData(0, 0, 96, 96).data.buffer);
+  for (const [species, sprite] of sprites.entries()) {
+    const top = Math.floor((24 - sprite.length) / 2);
+    const sampleY = sprite.findIndex(line => line.includes('o'));
+    const sampleX = sprite[sampleY].indexOf('o');
+    const fur = pixels.getUint32(((top + sampleY) * 4 * 96 + (2 + sampleX) * 4) * 4);
+    const coat = coats.find(candidate => Number.parseInt(candidate.o.slice(1) + 'ff', 16) === fur);
+    if (!coat) continue;
+    const colors = palette(coat);
+    const values = Object.fromEntries(Object.entries(colors).map(([key, hex]) => [key, Number.parseInt(hex.slice(1) + 'ff', 16)]));
+    let matches = true;
+    for (let y = 0; matches && y < 96; y++) {
+      const line = sprite[Math.floor(y / 4) - top];
+      for (let x = 0; x < 96; x++) {
+        const key = line?.[Math.floor(x / 4) - 2];
+        if (pixels.getUint32((y * 96 + x) * 4) !== (values[key] ?? 0)) {
+          matches = false;
+          break;
+        }
+      }
+    }
+    if (matches) return { species, sprite, colors };
+  }
+  return null;
+}
+
+// Row numbers within the three original drawings where articulated parts meet.
+const anatomy = [
+  { earRows: 4, eyes: 7, neck: 12 }, // cat
+  { earRows: 6, eyes: 9, neck: 14 }, // rabbit
+  { earRows: 2, eyes: 3, neck: 10 }, // frog
+];
+const raisedPaw = [' ## ', '#oo#', '#pp#', ' #o#', '  # '];
+
+export function generatedCharacterSheet(image: HTMLImageElement): string | null {
+  const pet = matchCharacter(image);
+  if (!pet) return null;
+  const { species, sprite, colors } = pet;
+  const { earRows, eyes, neck } = anatomy[species];
+  const canvas = document.createElement('canvas');
+  canvas.width = 6 * 24;
+  canvas.height = 3 * 24;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const top = Math.floor((24 - sprite.length) / 2);
+  // Draw the feet first so the lowering chin overlaps the chest during a nod.
+  const lines = sprite.map((pixels, y) => ({ pixels, y }));
+  const backToFront = [...lines.slice(neck), ...lines.slice(0, neck)];
+  for (let pose = 0; pose < 3; pose++) {
+    for (let frame = 0; frame < 6; frame++) {
+      const originX = frame * 24 + 2;
+      const originY = pose * 24 + top;
+      const paint = (x: number, y: number, key: string) => {
+        if (!colors[key]) return;
+        context.fillStyle = colors[key];
+        context.fillRect(originX + x, originY + y, 1, 1);
+      };
+      const nod = pose === 2 ? [1, 0, 1, 2, 1, 0][frame] : 0;
+      const ear = pose === 1 ? [1, 0, 2, 1, 2, 0][frame] : [0, 1, 2, 1, 0, 0][frame];
+      const blink = pose === 0 ? [0, 0, 0, 1, 2, 0][frame] : pose === 2 ? [1, 0, 1, 2, 1, 0][frame] : 0;
+      for (const { pixels, y } of backToFront) {
+        for (let x = 0; x < pixels.length; x++) {
+          let key = pixels[x];
+          let dx = 0;
+          if (y < earRows && x >= 10) dx = -Math.floor(ear * (earRows - 1 - y) / (earRows - 1));
+          if (key === 'e' || key === '.') {
+            if (blink && y === eyes) key = 'o';
+            else if (blink === 2 && key === '.') key = 'e';
+          }
+          paint(x + dx, y + (y < neck ? nod : 0), key);
+        }
+      }
+      if (pose === 1 && frame < 5) {
+        const lift = [1, 0, 3, 1, 2][frame];
+        raisedPaw.forEach((line, y) => {
+          for (let x = 0; x < line.length; x++) paint(16 + x, neck - lift + y, line[x]);
+        });
+      }
+    }
+  }
+  return canvas.toDataURL('image/png');
 }
 
 function imageMime(bytes: Uint8Array) {

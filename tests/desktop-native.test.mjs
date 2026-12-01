@@ -39,7 +39,7 @@ test('캐릭터 프롬프트는 줄바꿈을 포함해 그대로 복사하고 �
 test('심플형과 캐릭터형 창은 크기를 바꿔도 작업 영역 상단 중앙에 놓인다', () => {
   const area = { x: -1600, y: 40, width: 1600, height: 900 };
   assert.deepEqual(widgetBounds(area, 'simple'), { x: -960, y: 48, width: 320, height: 48 });
-  assert.deepEqual(widgetBounds(area, 'character'), { x: -850, y: 48, width: 100, height: 88 });
+  assert.deepEqual(widgetBounds(area, 'character'), { x: -876, y: 48, width: 152, height: 116 });
   const small = { x: 15, y: 10, width: 80, height: 64 };
   assert.deepEqual(widgetBounds(small, 'character'), small);
 });

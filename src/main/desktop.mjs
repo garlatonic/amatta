@@ -1,12 +1,13 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, Notification, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, Notification, screen, session, shell, Tray } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createNotificationPolicy } from '../domain/notification-policy.mjs';
 import { createDesktopCollector } from './desktop-collector.mjs';
-import { copyCharacterPrompt, createNativeControls, createSessionNavigation, isSessionIdentity, widgetBounds, widgetSnapshot } from './desktop-native.mjs';
+import { copyCharacterPrompt, createNativeControls, createSessionNavigation, isSessionIdentity, widgetSnapshot } from './desktop-native.mjs';
 import { readDesktopState, readProjectPath, readSessionDetail, watchNotificationEvents } from './desktop-state.mjs';
 import { createSettingsStore } from './desktop-settings.mjs';
 import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from './widget-reminders.mjs';
+import { dragWidgetBounds, restoreWidgetBounds, widgetPositionForBounds } from './widget-position.mjs';
 import { toastActivatorCLSID, updateToastShortcut, windowsAppId } from './windows-identity.mjs';
 
 const pageFile = fileURLToPath(new URL('../../dist/index.html', import.meta.url));
@@ -16,6 +17,7 @@ const dashboardPage = { url: pageUrl, window: null };
 const widgetPage = { url: pageUrl + '?view=widget', window: null };
 let quitting = false;
 const navigation = createSessionNavigation();
+const dashboardBackground = () => nativeTheme.shouldUseDarkColors ? '#181a1c' : '#ffffff';
 
 function handle(view, channel, count, action) {
   ipcMain.handle(channel, (event, ...args) => {
@@ -34,7 +36,7 @@ function send(view, channel, value) {
 
 function createWindow(view, options, preload) {
   const window = new BrowserWindow({
-    title: 'Amatta', icon, show: false, backgroundColor: '#ffffff', ...options,
+    title: 'Amatta', icon, show: false, backgroundColor: dashboardBackground(), ...options,
     webPreferences: {
       preload: fileURLToPath(new URL('../preload/' + preload, import.meta.url)),
       nodeIntegration: false, contextIsolation: true, sandbox: true, webviewTag: false,
@@ -70,6 +72,9 @@ async function start() {
   let preferences = null;
   let widgetVisible = true;
   let appearance;
+  let widgetPosition;
+  let theme;
+  let drag = null;
   let widgetLoaded = false;
   let summary = widgetSnapshot(null);
   let feedStatus = 'unavailable';
@@ -121,16 +126,53 @@ async function start() {
     widgetVisible = show;
     if (!quitting && widgetLoaded) {
       if (show) widgetPage.window?.showInactive();
-      else widgetPage.window?.hide();
+      else {
+        finishWidgetDrag();
+        widgetPage.window?.hide();
+      }
     }
     updateTray();
   }
   function positionWidget() {
-    widgetPage.window?.setBounds(widgetBounds(screen.getPrimaryDisplay().workArea, appearance.mode));
+    finishWidgetDrag();
+    widgetPage.window?.setBounds(restoreWidgetBounds(screen, appearance.mode, widgetPosition));
+  }
+  function finishWidgetDrag() {
+    const moved = drag?.moved;
+    drag = null;
+    if (moved) {
+      return settings.writeWidgetPosition(widgetPosition).catch(() => console.error('위젯 위치를 저장하지 못했습니다.'));
+    }
+  }
+  function setWidgetDragPhase(phase, offset) {
+    if (!['start', 'move', 'end'].includes(phase)) throw new Error('위젯 이동 요청이 올바르지 않습니다.');
+    const win = widgetPage.window;
+    if (!win?.isVisible()) return;
+    const bounds = win.getBounds();
+    if (phase === 'start') {
+      if (!offset || !Number.isFinite(offset.x) || !Number.isFinite(offset.y) ||
+          offset.x < 0 || offset.y < 0 || offset.x > bounds.width + 1 || offset.y > bounds.height + 1) {
+        throw new Error('위젯을 잡은 위치가 올바르지 않습니다.');
+      }
+      finishWidgetDrag();
+      drag = { offset: { x: offset.x, y: offset.y }, moved: false };
+      return;
+    }
+    if (!drag) return;
+    if (phase === 'move' || drag.moved) {
+      const next = dragWidgetBounds(screen, appearance.mode, screen.getCursorScreenPoint(), drag.offset);
+      if (next.x !== bounds.x || next.y !== bounds.y || next.width !== bounds.width || next.height !== bounds.height) {
+        win.setBounds(next);
+        widgetPosition = widgetPositionForBounds(screen, win.getBounds());
+        drag.moved = true;
+      }
+    }
+    if (phase === 'end') return finishWidgetDrag();
   }
 
   function shutdown() {
     if (quitting) return;
+    finishWidgetDrag();
     quitting = true;
     clearTimeout(timer);
     stopWatching?.();
@@ -155,17 +197,23 @@ async function start() {
   Menu.setApplicationMenu(null);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  [preferences, widgetVisible, appearance] = await Promise.all([
+  [preferences, widgetVisible, appearance, widgetPosition, theme] = await Promise.all([
     settings.read().catch(() => null), settings.readWidgetVisible().catch(() => false),
     settings.readWidgetAppearance().catch(() => ({ mode: 'simple', image: null })),
+    settings.readWidgetPosition().catch(() => null),
+    settings.readTheme().catch(() => 'system'),
   ]);
   if (quitting) return;
+  nativeTheme.themeSource = theme;
   native = createNativeControls({ Tray, Menu, Notification }, icon, {
     openDashboard: showDashboard, quit: () => app.quit(),
     setPaused: async paused => applyPreferences(await settings.update({ paused })), setWidgetVisible,
   });
   updateTray();
   const dashboard = createWindow(dashboardPage, { width: 1280, height: 840, minWidth: 800, minHeight: 600 }, 'desktop.cjs');
+  const syncDashboardBackground = () => dashboard.setBackgroundColor(dashboardBackground());
+  nativeTheme.on('updated', syncDashboardBackground);
+  dashboard.once('closed', () => nativeTheme.off('updated', syncDashboardBackground));
   const dashboardVisible = () => dashboard.isVisible() && !dashboard.isMinimized();
   const sendVisibility = () => send(dashboardPage, 'amatta:dashboard-visibility', dashboardVisible());
   for (const event of ['show', 'hide', 'minimize', 'restore']) dashboard.on(event, sendVisibility);
@@ -177,12 +225,18 @@ async function start() {
     if (!quitting) { event.preventDefault(); dashboard.hide(); }
   });
   dashboard.once('ready-to-show', () => { if (!quitting) dashboard.show(); });
+  const initialBounds = restoreWidgetBounds(screen, appearance.mode, widgetPosition);
   const widget = createWindow(widgetPage, {
-    ...widgetBounds(screen.getPrimaryDisplay().workArea, appearance.mode),
+    ...initialBounds,
     transparent: true, backgroundColor: '#00000000', hasShadow: false,
-    frame: false, resizable: false, movable: false, minimizable: false,
+    frame: false, resizable: false, movable: true, minimizable: false,
     maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true,
   }, 'widget.cjs');
+  // Windows can adjust constructor bounds near the taskbar on a scaled display.
+  widget.setBounds(initialBounds);
+  widget.on('hide', finishWidgetDrag);
+  widget.on('blur', finishWidgetDrag);
+  widget.webContents.on('render-process-gone', finishWidgetDrag);
   widget.once('session-end', shutdown);
   widget.once('ready-to-show', () => {
     widgetLoaded = true;
@@ -209,6 +263,12 @@ async function start() {
     return preferences;
   });
   handle(dashboardPage, 'amatta:write-settings', 1, async value => applyPreferences(await settings.write(value)));
+  handle(dashboardPage, 'amatta:read-theme', 0, settings.readTheme);
+  handle(dashboardPage, 'amatta:write-theme', 1, async value => {
+    const preference = await settings.writeTheme(value);
+    nativeTheme.themeSource = preference;
+    return preference;
+  });
   handle(dashboardPage, 'amatta:read-widget-appearance', 0, settings.readWidgetAppearance);
   handle(dashboardPage, 'amatta:copy-character-prompt', 1, prompt =>
     copyCharacterPrompt(prompt, text => clipboard.writeText(text)));
@@ -235,6 +295,7 @@ async function start() {
     return true;
   });
   handle(widgetPage, 'amatta:read-widget', 0, widgetState);
+  handle(widgetPage, 'amatta:widget-drag', 2, setWidgetDragPhase);
   handle(widgetPage, 'amatta:widget-open', 1, async identity => {
     if (identity === null) { showDashboard(); return true; }
     if (!isSessionIdentity(identity)) return false;

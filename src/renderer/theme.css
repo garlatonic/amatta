@@ -1,8 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @font-face {
   font-family: "Pretendard Variable";
   src: url("./assets/PretendardVariable.woff2") format("woff2");
@@ -33,7 +31,46 @@
   --sidebar-accent: #ececec;
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: #e6e6e6;
+  --attention: #7d4d12;
+  --attention-bg: #faf0da;
+  --attention-border: #e9dac1;
+  --working: #315e4f;
+  --working-bg: #e6eee9;
+  --working-border: #d5e2da;
+  --connection-unknown: #a07c52;
+  --connection-active: #53826a;
   --radius: 0.625rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #181a1c;
+    --foreground: #efefed;
+    --popover: #292c2e;
+    --primary: #efefed;
+    --primary-foreground: #202223;
+    --secondary: #303436;
+    --secondary-foreground: #e5e6e4;
+    --muted: #272a2d;
+    --muted-foreground: #b3b8ba;
+    --accent: #353a3d;
+    --destructive: #ff9991;
+    --border: #3c4144;
+    --input: #686e72;
+    --ring: #cbd2d5;
+    --sidebar: #202325;
+    --sidebar-accent: #34393b;
+    --sidebar-border: #414749;
+    --attention: #f5cc80;
+    --attention-bg: #392f20;
+    --attention-border: #6c5531;
+    --working: #a0d8bb;
+    --working-bg: #24372f;
+    --working-border: #405c4d;
+    --connection-unknown: #c49c69;
+    --connection-active: #82c49d;
+  }
 }
 
 @theme inline {
@@ -56,6 +93,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-attention: var(--attention);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);

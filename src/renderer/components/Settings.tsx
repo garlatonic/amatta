@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import type { DesktopState, NotificationSettings } from '../types';
 import { CapabilityAccordion } from './SessionDetail';
 import WidgetAppearanceSettings from './WidgetAppearanceSettings';
+import ThemeSettings from './ThemeSettings';
 
 const controls: { key: keyof NotificationSettings; label: string; description?: string }[] = [
   { key: 'paused', label: '전체 알림 일시 정지' },
@@ -37,6 +38,7 @@ export default function Settings({ state, settings, busy, error, onRetry, onChan
   return <section aria-labelledby="settings-title">
     <h1 id="settings-title" className="text-3xl leading-tight font-semibold tracking-tight">설정</h1>
 
+    <ThemeSettings />
     <WidgetAppearanceSettings />
     <Separator className="my-7" />
     <section aria-labelledby="notifications-heading">

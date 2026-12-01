@@ -53,8 +53,8 @@ export function widgetSnapshot(snapshot) {
 
 export function widgetBounds({ x, y, width, height }, mode) {
   const character = mode === 'character';
-  const w = Math.min(width, character ? 100 : 320);
-  const h = Math.min(height, character ? 88 : 48);
+  const w = Math.min(width, character ? 152 : 320);
+  const h = Math.min(height, character ? 116 : 48);
   return { x: x + Math.floor((width - w) / 2), y: y + Math.min(8, height - h), width: w, height: h };
 }
 

@@ -302,6 +302,10 @@ Windows x64에서 위젯 브랜치로 NSIS 설치 파일을 다시 만들고 현
 
 사용자가 한 세션의 종료 말풍선이 다른 세션의 작업 상태를 가린다고 보고했다. 실제 수집 기록에는 세 세션이 각각 남아 있었다. 별도 프로필의 설치본에서는 두 합성 세션을 작업 중으로 만든 뒤 한 세션에만 종료 신호를 보냈다. 새 위젯은 종료 신호와 `작업 중 1개`를 함께 표시했다. 같은 구성에서 승인·입력·종료 표시, 펫의 프레임 전환과 사용자 이미지 복원, 동작 줄이기를 검사했다. 5분과 2분의 시간 경계, 새 턴과 다른 세션의 승인 구분은 제어된 시각을 사용한 단위 테스트로 확인했다.
 
+Windows Edge 렌더러 검증에서 최종 말풍선의 종료 신호·동시 작업 수, 입력 말풍선 색상 구분, 수집기 연결 점의 2초 애니메이션, 미연결·동작 줄이기에서의 정지를 확인했다. [실제 렌더러 캡처](widget-parallel-work.png)
+
+PR CI의 의존성 감사에서 빌드 도구의 `minimatch`와 `tar`가 보고됐다. `minimatch`를 11.0.10으로 올리고, `tar`는 두 소비자가 지원하는 7.x 중 해당 공지의 영향 범위에 들지 않는 7.5.21로 고정했다. 잠금 파일 변경 후 `npm audit --audit-level=moderate`에서 보고된 항목은 0건이었다. [minimatch 공지](https://github.com/advisories/GHSA-cf2h-pxjq-68xw) · [tar 공지](https://github.com/advisories/GHSA-25mm-r35j-6hgm)
+
 ### 펫·테마 변경 후 설치 파일 점검 · 2026-12-01
 
 Windows x64에서 `npm.cmd run package:win`으로 만든 `Amatta-Setup-0.2.0-x64.exe`는 123,610,552바이트다. 이 파일의 SHA-256은 `028146BCC9E91B583B4F579DE0690F2B84D661351AD31FB27D5F337951E5CA7D`다. Authenticode 상태는 `NotSigned`이며, Microsoft Defender의 파일 지정 검사에서 위협 탐지는 0건이었다.

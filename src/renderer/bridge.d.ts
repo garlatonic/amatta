@@ -1,4 +1,4 @@
-import type { DesktopState, NotificationSettings, OpenSession, Session, SessionIdentity, WidgetAppearance, WidgetState } from './types';
+import type { DesktopState, NotificationSettings, OpenSession, Session, SessionIdentity, ThemePreference, WidgetAppearance, WidgetState } from './types';
 
 declare global {
   interface Window {
@@ -7,8 +7,13 @@ declare global {
       readState(): Promise<DesktopState>;
       readSessionDetail(identity: SessionIdentity, runId: string | null): Promise<Session | null>;
       readSettings(): Promise<NotificationSettings>;
+      readLoginStart(): Promise<boolean>;
+      writeLoginStart(enabled: boolean): Promise<boolean>;
+      readTheme(): Promise<ThemePreference>;
+      writeTheme(value: ThemePreference): Promise<ThemePreference>;
       writeSettings(settings: Partial<NotificationSettings>): Promise<NotificationSettings>;
       readWidgetAppearance(): Promise<WidgetAppearance>;
+      showWidgetOnPrimary(): Promise<void>;
       copyCharacterPrompt(prompt: string): Promise<void>;
       writeWidgetAppearance(changes: Partial<WidgetAppearance>): Promise<WidgetAppearance>;
       onSettingsChanged(listener: (value: NotificationSettings) => void): () => void;
@@ -19,6 +24,7 @@ declare global {
       copyProjectPath(identity: [toolId: string, sessionNamespace: string, nativeSessionId: string]): Promise<boolean>;
     };
     readonly amattaWidget: {
+      setDragPhase(phase: 'start' | 'move' | 'end', grabPoint?: { x: number; y: number }): Promise<void>;
       readState(): Promise<WidgetState>;
       onStateChanged(listener: (state: WidgetState) => void): () => void;
       openSession(identity: SessionIdentity | null): Promise<boolean>;

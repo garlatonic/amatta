@@ -10,7 +10,7 @@ import { Separator } from '@/components/ui/separator';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Capability, DesktopState, NotificationSettings, OpenSession, SessionIdentity, SessionSummary } from './types';
-import { eventSummary, freshnessNames, needsAttention, projectName, recentTime, sessionKey, shortId, timeText, toolName } from './components/display';
+import { attentionTextColor, attentionTone, eventSummary, needsAttention, projectName, recentTime, relativeTimeText, sessionKey, shortId, timeText, toolName } from './components/display';
 import SessionDetail from './components/SessionDetail';
 import Settings from './components/Settings';
 import './App.css';
@@ -37,7 +37,7 @@ const documentVisible = () => nativeWindowVisible && document.visibilityState ==
 const readSummary = () => window.amatta.readState();
 const disconnected: DesktopState = {
   connection: 'unavailable', evidence: null, sessions: [], capabilities: [],
-  message: '데스크톱 연결을 확인한 뒤 다시 시도하세요.',
+  message: '잠시 후 다시 연결해 주세요.',
 };
 
 function usePoll<T>(read: () => Promise<T>, enabled: boolean) {
@@ -76,12 +76,12 @@ function usePoll<T>(read: () => Promise<T>, enabled: boolean) {
   return { value, failed, retry: () => retry.current() };
 }
 
-function SummaryIndicator({ icon: Icon, label, description, value, highlighted }: {
-  icon: LucideIcon; label: string; description: string; value?: number | string; highlighted?: boolean;
+function SummaryIndicator({ icon: Icon, label, description, value, color = 'text-muted-foreground' }: {
+  icon: LucideIcon; label: string; description: string; value?: number | string; color?: string;
 }) {
   return <Tooltip>
     <TooltipTrigger asChild>
-      <span role="img" tabIndex={0} aria-label={label} className="summary-indicator" data-highlighted={highlighted}>
+      <span role="img" tabIndex={0} aria-label={label} className={'summary-indicator ' + color}>
         <Icon size={16} aria-hidden="true" />
         {value !== undefined && <span aria-hidden="true">{value}</span>}
       </span>
@@ -96,20 +96,25 @@ function SummaryIndicator({ icon: Icon, label, description, value, highlighted }
 function Summary({ state, settings }: { state: DesktopState | null; settings: NotificationSettings | null }) {
   const sessions = state?.connection === 'connected' ? state.sessions : null;
   const observed = sessions?.filter(session => session.execution !== 'ended').length;
+  const working = sessions?.filter(session => session.execution === 'working').length;
   const attention = sessions?.filter(needsAttention).length;
+  const requests = sessions?.filter(session => session.attention === 'approval' || session.attention === 'input').length;
   const partial = state?.connection === 'connected' && state.sessionTrackingLimited;
   const paused = settings?.paused;
-  return <section className="shell-summary text-xs" aria-label="관측 요약">
+  return <section className="shell-summary text-xs" aria-label="세션 요약">
     <SummaryIndicator icon={Layers2} value={observed ?? '—'}
-      label={'관측 중인 세션 ' + (observed === undefined ? '미확인' : observed + '개')}
-      description={partial ? '보관 중인 세션에서 집계한 수입니다. 일부 세션은 보관 한도로 제외됐습니다.' : '세션 종료가 관측된 항목은 집계에서 제외합니다.'} />
-    <SummaryIndicator icon={CircleAlert} value={attention ?? '—'} highlighted={Boolean(attention)}
-      label={'확인 필요 ' + (attention === undefined ? '미확인' : attention + '개')}
-      description={partial ? '보관 중인 세션 가운데 요청이나 응답 종료 신호를 확인할 세션 수입니다.' : '요청이나 응답 종료 신호를 확인할 세션 수입니다.'} />
+      label={observed === undefined ? '세션 수 미확인' : '세션 ' + observed + '개'}
+      description={partial ? '목록에 보관된 세션 기준' : '종료된 세션 제외'} />
+    <SummaryIndicator icon={Activity} value={working ?? '—'}
+      label={working === undefined ? '작업 중인 세션 수 미확인' : '작업 중 ' + working + '개'}
+      description="마지막 관측에서 작업 중인 세션" />
+    <SummaryIndicator icon={CircleAlert} value={attention ?? '—'} color={attentionTextColor(attention ?? 0, requests ?? 0)}
+      label={attention === undefined ? '확인할 세션 수 미확인' : '확인 필요 ' + attention + '개'}
+      description={partial ? '목록에 보관된 세션 기준' : '승인 요청, 입력 요청, 응답 종료 신호가 있는 세션'} />
     <Separator orientation="vertical" className="summary-divider" />
     <SummaryIndicator icon={paused ? BellOff : Bell} value={paused === undefined ? '?' : undefined}
-      label={'알림 일시 정지 ' + (paused === undefined ? '미확인' : paused ? '켬' : '꺼짐')}
-      description="설정에 저장된 전체 알림 일시 정지 상태입니다." />
+      label={paused === undefined ? '알림 설정 미확인' : paused ? '알림 일시 정지 중' : '알림 일시 정지 안 함'}
+      description="설정에서 변경" />
   </section>;
 }
 
@@ -122,47 +127,58 @@ function ConnectionStatus({ state }: { state: DesktopState | null }) {
   </div>;
 }
 
+function SidebarPageButton({ icon: Icon, label, current, collapsed, onClick }: {
+  icon: LucideIcon; label: string; current: boolean; collapsed: boolean; onClick: () => void;
+}) {
+  return <Tooltip><TooltipTrigger asChild>
+    <Button type="button" variant="ghost" className="shell-navigation-item" aria-label={label}
+      aria-current={current ? 'page' : undefined} onClick={onClick}>
+      <Icon size={17} aria-hidden="true" /><span>{label}</span>
+    </Button>
+  </TooltipTrigger>{collapsed && <TooltipContent side="right">{label}</TooltipContent>}</Tooltip>;
+}
+
 function SessionRow({ session, capabilities, selected, onSelect }: {
   session: SessionSummary; capabilities: Capability[]; selected: boolean; onSelect: () => void;
 }) {
-  const badge = session.statusText.split(' · ')[0];
-  const tone = needsAttention(session) ? 'attention' : session.execution === 'working' ? 'working' : 'neutral';
+  const badge = session.statusText;
+  const tone = attentionTone(session.attention) ?? (session.execution === 'working' ? 'working' : 'neutral');
   const latest = session.latestActivity ?? session.lastObservation;
   const activity = (latest?.agentId ? '하위 작업 · ' : '') + (latest?.disposition === 'historical' ? '이력 · ' : '') + eventSummary(latest);
   // Keep extra detail next to the badge when the event already supplies its label.
-  const activityDetail = badge === activity || badge === activity + ' 관측' ? ''
+  const activityDetail = badge === activity ? ''
     : activity.startsWith(badge + ' · ') ? activity.slice(badge.length + 3) : activity;
   const path = session.projectPath ?? '작업 경로 미확인';
   const tool = toolName(session, capabilities);
-  const observedTime = timeText(session.lastReceivedAt, true);
-  const freshness = freshnessNames[session.freshness];
   return <li><Button variant="ghost" className="session-row" type="button" aria-pressed={selected} aria-description={session.statusText}
     aria-controls="workspace-content" onClick={onSelect} data-session-id={session.nativeSessionId} data-tool-id={session.toolId}>
     <Folder className="session-project-icon" size={16} aria-hidden="true" />
     <span className="session-name-line">
       <strong className="truncate" title={projectName(session)}>{projectName(session)}</strong>
-      <time className="session-time text-xs" title={freshness + ' · 마지막 수신 ' + timeText(session.lastReceivedAt)}
-        dateTime={session.lastReceivedAt ?? undefined}>{observedTime}</time></span>
+      <time className="session-time text-xs" title={'마지막 수신 ' + timeText(session.lastReceivedAt)}
+        dateTime={session.lastReceivedAt ?? undefined}>{relativeTimeText(session.lastReceivedAt)}</time></span>
     <span className="session-path truncate text-xs" title={path}>{path}</span>
     <span className="session-identity truncate text-xs" title={tool + ' · ' + session.nativeSessionId}>
       {tool} <span aria-hidden="true">·</span> <code>{shortId(session.nativeSessionId)}</code>
     </span>
     <span className="session-event text-xs">
-      <Badge variant="outline" className={'session-badge tone-' + tone} title={session.statusText}>{badge}</Badge>
+      <Badge variant="outline" className="session-badge max-w-[70%] gap-1.5 bg-background" title={badge}>
+        <span data-status-dot={tone} aria-hidden="true" />{badge}
+      </Badge>
       {activityDetail && <span className="truncate" title={activity}>{activityDetail}</span>}
     </span>
-    {session.freshness !== 'recent' && <span className="session-age text-xs"><Clock3 size={12} aria-hidden="true" />{freshness}</span>}
+    {session.freshness === 'unverified' && <span className="session-age text-xs"><Clock3 size={12} aria-hidden="true" />상태 기록 없음</span>}
   </Button></li>;
 }
 
 function EmptyState({ title, text, icon: Icon, action, onAction }: {
-  title: string; text: string; icon: LucideIcon; action?: string; onAction?: () => void;
+  title: string; text?: string; icon: LucideIcon; action?: string; onAction?: () => void;
 }) {
   return <Empty className="shell-empty">
     <EmptyHeader className="items-start text-left">
       <EmptyMedia variant="icon"><Icon aria-hidden="true" /></EmptyMedia>
       <EmptyTitle><h1>{title}</h1></EmptyTitle>
-      <EmptyDescription>{text}</EmptyDescription>
+      {text && <EmptyDescription>{text}</EmptyDescription>}
     </EmptyHeader>
     {action && <EmptyContent className="items-start"><Button type="button" variant="outline" size="sm" onClick={onAction}>
       {Icon === Unplug && <RefreshCw size={14} aria-hidden="true" />}{action}
@@ -177,12 +193,12 @@ function SelectedSession({ identity, runId, capabilities, showAll }: {
   const readDetail = useCallback(() => window.amatta.readSessionDetail({ toolId, sessionNamespace, nativeSessionId }, runId),
     [toolId, sessionNamespace, nativeSessionId, runId]);
   const { value, failed, retry } = usePoll(readDetail, true);
-  if (failed) return <EmptyState icon={Unplug} title="세션 상세를 읽을 수 없습니다" text="선택한 세션의 기록을 다시 조회하세요."
+  if (failed) return <EmptyState icon={Unplug} title="세션 기록을 불러오지 못했어요"
     action="다시 읽기" onAction={retry} />;
-  if (value === undefined) return <div role="status" className="text-sm text-muted-foreground">세션 상세를 읽는 중입니다.</div>;
+  if (value === undefined) return <div role="status" className="text-sm text-muted-foreground">세션 기록을 불러오는 중…</div>;
   if (!value || sessionKey(value) !== sessionKey(identity)) {
-    return <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없습니다"
-      text="현재 수집기의 보관 목록에서 이 세션을 확인할 수 없습니다." action="전체 보기" onAction={showAll} />;
+    return <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없어요"
+      action="전체 보기" onAction={showAll} />;
   }
   return <SessionDetail session={value} capabilities={capabilities} />;
 }
@@ -213,7 +229,7 @@ export default function App() {
       if (settingsRevision.current === revision) setSettings(updated);
       setSettingsError('');
     } catch {
-      setSettingsError(next ? '설정을 저장하지 못했습니다.' : '설정을 읽지 못했습니다.');
+      setSettingsError(next ? '설정을 저장하지 못했어요.' : '설정을 불러오지 못했어요.');
     } finally {
       pendingSettings.current = false;
       setSettingsBusy(false);
@@ -283,36 +299,28 @@ export default function App() {
     setFilter('all');
     setToolFilter('');
   }
-  function toggleSidebar() {
-    setSidebarOpen(!sidebarOpen);
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-sidebar-trigger]')?.focus());
-  }
   const sidebarAction = sidebarOpen ? '사이드바 접기' : '사이드바 열기';
   const SidebarIcon = sidebarOpen ? PanelLeftClose : PanelLeftOpen;
-  const sidebarToggle = <Tooltip><TooltipTrigger asChild>
-    <Button type="button" variant="ghost" size="icon" className="sidebar-trigger" aria-label={sidebarAction}
-      aria-controls="session-sidebar" aria-expanded={sidebarOpen} onClick={toggleSidebar} data-sidebar-trigger>
-      <SidebarIcon size={17} aria-hidden="true" />
-    </Button>
-  </TooltipTrigger><TooltipContent>{sidebarAction}</TooltipContent></Tooltip>;
 
   return <TooltipProvider delayDuration={400}><div className="desktop-shell" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
-    <aside className="session-sidebar" id="session-sidebar" aria-label="세션 탐색" hidden={!sidebarOpen}>
+    <aside className="session-sidebar" aria-label="세션 탐색">
       <header className="sidebar-brand">
-        <span className="wordmark text-xl"><span className="brand-symbol"><Terminal size={19} strokeWidth={2.1} aria-hidden="true" /></span><span>Amatta</span></span>
-        {sidebarOpen && sidebarToggle}
+        <span className="wordmark text-xl" aria-hidden={!sidebarOpen}><span className="brand-symbol"><Terminal size={19} strokeWidth={2.1} aria-hidden="true" /></span><span>Amatta</span></span>
+        <Tooltip><TooltipTrigger asChild>
+          <Button type="button" variant="ghost" size="icon" className="sidebar-trigger" aria-label={sidebarAction}
+            aria-controls="session-list" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)} data-sidebar-trigger>
+            <SidebarIcon size={17} aria-hidden="true" />
+          </Button>
+        </TooltipTrigger><TooltipContent side="right">{sidebarAction}</TooltipContent></Tooltip>
       </header>
       <div className="sidebar-navigation">
-        <Button type="button" variant="ghost" className="shell-navigation-item" onClick={() => {
+        <SidebarPageButton icon={Layers2} label="세션" current={page === 'sessions'} collapsed={!sidebarOpen} onClick={() => {
           setRequested(null);
           if (missingSelection) setSelectedKey(null);
           setPage('sessions');
-        }}
-          aria-current={page === 'sessions' ? 'page' : undefined}>
-          <Layers2 size={17} aria-hidden="true" /><span>세션</span>
-        </Button>
+        }} />
       </div>
-      <section className="sidebar-list" aria-labelledby="session-list-title">
+      <section className="sidebar-list" id="session-list" aria-labelledby="session-list-title" inert={!sidebarOpen}>
         <div className="sidebar-title text-xs">
           <h2 id="session-list-title">세션 목록 {connected && <span>{visible.length}</span>}</h2>
           {sessions.length > 0 && <span title="확인 필요 우선 · 최근 활동순">확인 필요 우선</span>}
@@ -335,25 +343,24 @@ export default function App() {
             <ToggleGroupItem key={id} value={id}>{name}</ToggleGroupItem>)}
         </ToggleGroup>}
         <div className="sidebar-scroll">
-          {connected && state.sessionTrackingLimited && <p role="status" className="sidebar-notice text-xs">세션 보관 한도로 일부 세션이 목록에서 제외됐습니다.</p>}
+          {connected && state.sessionTrackingLimited && <p role="status" className="sidebar-notice text-xs">목록이 가득 차서 일부 세션만 보여요.</p>}
           {visible.length > 0 && state ? <ul className="sidebar-rows">
             {visible.map(session => <SessionRow key={sessionKey(session)} session={session} capabilities={state.capabilities}
               selected={page === 'sessions' && selected === session} onSelect={() => chooseSession(session)} />)}
-          </ul> : <p className="sidebar-notice text-sm">{!connected ? '수집기 연결 대기 중' : sessions.length ? '표시할 세션 없음' : '관측된 세션 없음'}</p>}
+          </ul> : <p className="sidebar-notice text-sm">{!connected ? '수집기 연결 대기 중' : sessions.length ? '표시할 세션 없음' : '아직 세션 없음'}</p>}
         </div>
       </section>
       <footer className="sidebar-footer">
         <Separator />
-        <Button type="button" variant="ghost" className="shell-navigation-item" aria-current={page === 'settings' ? 'page' : undefined}
-          onClick={() => setPage('settings')}><Settings2 size={17} aria-hidden="true" /><span>설정</span></Button>
-        {sidebarOpen && <ConnectionStatus state={state} />}
+        <SidebarPageButton icon={Settings2} label="설정" current={page === 'settings'} collapsed={!sidebarOpen}
+          onClick={() => setPage('settings')} />
+        <div className="sidebar-status" aria-hidden={!sidebarOpen}><ConnectionStatus state={state} /></div>
       </footer>
     </aside>
     <main className="shell-main">
       <header className="shell-context">
         <div className="workspace-column context-row">
           <div className="context-title text-sm">
-            {!sidebarOpen && sidebarToggle}
             {page === 'settings' ? <><Settings2 size={15} aria-hidden="true" />설정</> :
               <><Activity size={15} aria-hidden="true" />세션{selected && <><ChevronRight size={13} aria-hidden="true" /><strong>세션 상세</strong></>}</>}
             {!sidebarOpen && <ConnectionStatus state={state} />}
@@ -365,13 +372,13 @@ export default function App() {
         <div className="workspace-column workspace-page">
           {page === 'settings' ? <Settings state={state} settings={settings} busy={settingsBusy} error={settingsError}
             onRetry={() => void updateSettings()} onChange={value => void updateSettings(value)} /> :
-            !state ? <EmptyState icon={LoaderCircle} title="수집기를 확인하고 있습니다" text="로컬 수집기의 응답을 기다리는 중입니다." /> :
-            !connected ? <EmptyState icon={Unplug} title="수집기에 연결할 수 없습니다" text={state.message} action="다시 연결" onAction={summary.retry} /> :
-            (requested || missingSelection) && !selected ? <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없습니다" text="현재 수집기의 보관 목록에서 이 세션을 확인할 수 없습니다."
+            !state ? <EmptyState icon={LoaderCircle} title="수집기에 연결하는 중…" /> :
+            !connected ? <EmptyState icon={Unplug} title="수집기에 연결할 수 없어요" text={state.message} action="다시 연결" onAction={summary.retry} /> :
+            (requested || missingSelection) && !selected ? <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없어요"
               action="전체 보기" onAction={showAll} /> :
-            sessions.length === 0 ? <EmptyState icon={Terminal} title="연결된 세션이 없습니다" text="터미널에서 Hook을 연결한 코딩 CLI 세션을 시작하세요."
+            sessions.length === 0 ? <EmptyState icon={Terminal} title="아직 연결된 세션이 없어요" text="Hook을 등록한 프로젝트에서 Codex나 Claude Code를 열고 메시지를 보내세요."
               action="연동 설정 확인" onAction={() => setPage('settings')} /> :
-            !selected ? <EmptyState icon={ListFilter} title="필터에 맞는 세션이 없습니다" text="전체 목록에서 다른 세션을 확인할 수 있습니다."
+            !selected ? <EmptyState icon={ListFilter} title="필터에 맞는 세션이 없어요"
               action="전체 보기" onAction={showAll} /> :
             windowVisible && <SelectedSession key={state.runId ?? 'legacy'} identity={selected} runId={state.runId ?? null}
               capabilities={state.capabilities} showAll={showAll} />}

@@ -83,19 +83,28 @@ export interface OpenSession {
   identity: SessionIdentity;
 }
 
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 export interface WidgetAppearance {
   mode: 'simple' | 'character';
   image: string | null;
 }
 
 export type WidgetReaction = 'request' | 'stop';
+export type PetPose = 'idle' | 'working' | 'approval' | 'input' | 'stop' | 'error' | 'sleepy' | 'sulking';
 
 export interface WidgetState {
+  pose: PetPose;
+  noticeType?: 'approval' | 'input' | 'stop' | null;
   reaction: WidgetReaction | null;
   appearance: WidgetAppearance;
   connected: boolean;
   sessionCount: number;
+  workingCount: number;
   attentionCount: number;
+  requestCount: number;
+  approvalCount: number;
+  requestType: SessionRequest['type'] | 'mixed' | null;
   target: SessionIdentity | null;
 }
 

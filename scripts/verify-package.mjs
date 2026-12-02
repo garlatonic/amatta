@@ -44,7 +44,8 @@ const run = promisify(execFile);
 const options = { cwd: scratch, windowsHide: true, timeout: 8000 };
 let collector;
 try {
-  for (const name of ['src/main/collector.mjs', 'src/main/desktop-state.mjs', 'src/adapters/codex/hook.mjs', 'src/adapters/claude-code/hook.mjs',
+  for (const name of ['src/main/collector.mjs', 'src/main/desktop-state.mjs', ...files.filter(file => file === 'src/main/session-status.mjs'),
+    'src/adapters/codex/hook.mjs', 'src/adapters/claude-code/hook.mjs',
     'src/domain/notification-policy.mjs', 'src/domain/session-store.mjs', 'src/domain/observation.mjs']) {
     await mkdir(dirname(join(scratch, name)), { recursive: true });
     await writeFile(join(scratch, name), readPacked(name), { flag: 'wx' });

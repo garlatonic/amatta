@@ -52,6 +52,7 @@ test('데스크톱이 구형 수집기를 읽고 새 연결 파일과 세션 키
   assert.equal(first.connection, 'connected');
   assert.match(first.runId, /^legacy-/u);
   assert.deepEqual(routes.slice(-2), ['/desktop-state', '/state']);
+  assert.equal(first.sessions[0].statusText, '응답 종료 신호');
   assert.equal(first.sessions[0].projectPath, undefined);
   legacy = false;
   session.projectPath = 'C:\\테스트 경로\\project';
@@ -64,6 +65,7 @@ test('데스크톱이 구형 수집기를 읽고 새 연결 파일과 세션 키
   assert.equal(next.sessions[0].latestActivity.privateValue, undefined);
   const identity = { toolId: 'codex', sessionNamespace: 'hook', nativeSessionId: 'session' };
   const detail = await readSessionDetail(connectionFile, identity, next.runId);
+  assert.equal(detail.statusText, '응답 종료 신호');
   assert.equal(detail.recentActivity[0].kind, 'stop-signal');
   assert.equal(detail.recentActivity[0].privateValue, undefined);
   token = 'c'.repeat(64);
@@ -144,7 +146,7 @@ test('요약과 상세 조회에서 큰 응답·응답 지연·다른 세션의 
   const store = createSessionStore();
   store.apply({ ...target, nativeSessionId: 'other', channel: 'hook', nativeTurnId: 'turn',
     kind: 'prompt-submit', sourceEvent: 'UserPromptSubmit', receivedAt: new Date().toISOString() });
-  const session = { ...store.snapshot()[0], statusText: '작업 활동 관측' };
+  const session = { ...store.snapshot()[0], statusText: '작업 중' };
   const routes = [];
   let mode = 'large';
   const server = createServer((req, res) => {
@@ -161,10 +163,10 @@ test('요약과 상세 조회에서 큰 응답·응답 지연·다른 세션의 
   for (mode of ['large', 'slow']) {
     const [state] = await Promise.all([readDesktopState(file), assert.rejects(readSessionDetail(file, target, 'run'))]);
     assert.equal(state.connection, 'unavailable');
-    if (mode === 'large') assert.match(state.message, /형식/u);
+    if (mode === 'large') assert.match(state.message, /수집기가 보낸 데이터를 읽을 수 없어요/u);
   }
   mode = 'wrong-session';
-  await assert.rejects(readSessionDetail(file, target, 'run'), /세션 상세를 읽을 수 없습니다/u);
+  await assert.rejects(readSessionDetail(file, target, 'run'), /세션 기록을 불러오지 못했어요/u);
   assert.ok(routes.every(path => ['/desktop-summary', '/desktop-session'].includes(path)));
 });
 
@@ -180,6 +182,27 @@ test('알림 설정은 변경 순서대로 저장되고 앱을 다시 열어도 
   await assert.rejects(settings.write({ ...last, extra: 'unknown' }));
   await assert.rejects(settings.write({ ...last, input: 'true' }));
   assert.deepEqual(JSON.parse(await readFile(path, 'utf8')), { ...last, widgetVisible: true });
+});
+
+test('테마 기본값과 선택을 복원하고 다른 설정의 동시 변경을 보존한다', async t => {
+  const file = join(await workspace(t), 'settings.json');
+  const store = createSettingsStore(file);
+  assert.equal(await store.readTheme(), 'system');
+  await writeFile(file, JSON.stringify({ paused: true, locale: 'ko-KR' }));
+  assert.equal(await store.readTheme(), 'system');
+  await Promise.all([store.writeTheme('light'), store.writeWidgetVisible(false), store.writeTheme('dark')]);
+  const restarted = createSettingsStore(file);
+  assert.equal(await restarted.readTheme(), 'dark');
+  assert.equal(await restarted.readWidgetVisible(), false);
+  assert.equal((await restarted.read()).paused, true);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).locale, 'ko-KR');
+  for (const invalid of [null, 'auto', '', {}]) await assert.rejects(store.writeTheme(invalid));
+  assert.equal(await store.readTheme(), 'dark');
+  assert.equal(await store.writeTheme('system'), 'system');
+  assert.equal(await restarted.readTheme(), 'system');
+  await writeFile(file, JSON.stringify({ paused: true, theme: 'broken' }));
+  assert.equal(await restarted.readTheme(), 'system');
+  assert.equal((await restarted.read()).paused, true);
 });
 
 test('기존 설정을 읽고 트레이·위젯·설정 화면의 동시 변경을 함께 보존한다', async t => {

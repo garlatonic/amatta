@@ -50,22 +50,59 @@ async function captureCharacterBackdrops(widget) {
 }
 
 function summaryIndicator(page, name) {
-  return page.getByRole('region', { name: '관측 요약' }).getByRole('img', { name, exact: true });
+  return page.getByRole('region', { name: '세션 요약' }).getByRole('img', { name, exact: true });
+}
+
+async function verifySignalColor(locator, expected) {
+  const color = await locator.evaluate(element => getComputedStyle(element).color);
+  const [, red, green, blue] = /^rgb\((\d+), (\d+), (\d+)\)$/u.exec(color)?.map(Number) ?? [];
+  assert.ok(expected === 'amber' ? red > green && green > blue : green > red && green > blue,
+    `${locator}의 표시 색상은 ${expected}여야 합니다. 실제 값은 ${color}입니다.`);
+}
+
+async function verifySessionBadge(row, label, dotColorToken) {
+  const badge = row.locator('.session-badge').filter({ hasText: label });
+  const dot = badge.locator('[data-status-dot][aria-hidden="true"]');
+  await dot.waitFor();
+  assert.equal(await badge.innerText(), label);
+  const readColors = () => dot.evaluate((point, dotToken) => {
+    const badge = point.closest('.session-badge');
+    const base = getComputedStyle(badge);
+    const dotStyle = getComputedStyle(point);
+    // CSS variables can use hex values while computed colors are returned as RGB.
+    const canvas = document.createElement('canvas').getContext('2d');
+    const normalize = value => {
+      if (!value.trim()) throw new Error('배지 테마 색상이 설정되지 않았습니다.');
+      canvas.fillStyle = value;
+      return canvas.fillStyle;
+    };
+    return [
+      [base.color, '--foreground'], [base.backgroundColor, '--background'],
+      [base.borderTopColor, '--border'], [dotStyle.backgroundColor, dotToken],
+    ].map(([actual, token]) => [normalize(actual), normalize(base.getPropertyValue(token)), token]);
+  }, dotColorToken);
+  // A theme change can replace an in-flight transition. Check the rendered result.
+  await waitForBridgeState(readColors, colors => colors.every(([actual, expected]) => actual === expected),
+    label + ' 배지의 글자·배경·테두리·상태 점 색상이 테마와 일치해야 합니다.');
 }
 
 async function verifySummaryTooltips(page) {
+  await page.bringToFront();
   await page.locator('#session-detail').focus();
   await page.getByRole('tooltip').waitFor({ state: 'hidden' });
   const indicators = [
-    { name: '관측 중인 세션 2개', text: '2' },
+    { name: '세션 2개', text: '2' },
+    { name: '작업 중 1개', text: '1' },
     { name: '확인 필요 1개', text: '1' },
-    { name: '알림 일시 정지 꺼짐', text: '' },
+    { name: '알림 일시 정지 안 함', text: '' },
   ].map(({ name, text }) => ({
     name, text, trigger: summaryIndicator(page, name),
     tooltip: page.getByRole('tooltip', { name: new RegExp('^' + name + '\\s*\\S') }),
   }));
   for (const { name, text, trigger, tooltip } of indicators) {
     assert.equal((await trigger.innerText()).trim(), text);
+    // Leave the previous trigger before entering its neighbour after Escape.
+    await page.locator('#detail-title').hover();
     await trigger.hover();
     await tooltip.waitFor();
     if (name === '확인 필요 1개') await screenshot(page, 'summary-tooltip');
@@ -93,6 +130,87 @@ async function assertAligned(page, selectors) {
     .evaluate(element => element.getBoundingClientRect().left)));
   assert.ok(Math.max(...positions) - Math.min(...positions) <= 1,
     '왼쪽 기준선이 다릅니다. ' + selectors.map((selector, index) => selector + ' ' + positions[index]).join(', '));
+}
+
+async function verifySidebar(page, sessionId) {
+  const sidebar = page.getByLabel('세션 탐색');
+  const toggle = sidebar.locator('[data-sidebar-trigger]');
+  const sessions = sidebar.getByRole('button', { name: '세션', exact: true });
+  const settings = sidebar.getByRole('button', { name: '설정', exact: true });
+  const workingFilter = sidebar.getByRole('radio', { name: '작업 중' });
+  const detail = page.locator('#session-detail');
+  await workingFilter.click();
+  await detail.getByText(sessionId, { exact: true }).waitFor();
+  const capabilities = detail.getByRole('button', { name: '감지할 수 있는 항목' });
+  await capabilities.click();
+  await page.locator('#workspace-content').evaluate(element => { element.scrollTop = 0; });
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const expandedWidth = (await sidebar.boundingBox()).width;
+  const main = page.getByRole('main');
+  const mainWidth = (await main.boundingBox()).width;
+  await Promise.all([
+    page.waitForFunction(({ expandedWidth, mainWidth }) => {
+      const width = document.querySelector('.session-sidebar').getBoundingClientRect().width;
+      return width > 70 && width < expandedWidth - 1 && document.querySelector('main').clientWidth > mainWidth + 1;
+    }, { expandedWidth, mainWidth }, { timeout: 5000 }),
+    sidebar.getByRole('button', { name: '사이드바 접기' }).click(),
+  ]);
+  await page.waitForFunction(() => document.querySelector('.session-sidebar').getBoundingClientRect().width <= 60);
+  const rail = await sidebar.boundingBox();
+  const railWidth = rail.width;
+  assert.ok(railWidth > 0 && Math.abs((await main.boundingBox()).width - mainWidth - expandedWidth + railWidth) <= 1,
+    '접힌 레일 옆에서 본문이 확보한 너비만큼 넓어집니다.');
+  for (const button of [toggle, sessions, settings]) {
+    const target = await button.boundingBox();
+    const icon = await button.locator('svg').boundingBox();
+    const targetX = target.x + target.width / 2;
+    const iconX = icon.x + icon.width / 2;
+    const iconY = icon.y + icon.height / 2;
+    const label = await button.getAttribute('aria-label');
+    assert.ok(Math.abs(targetX - rail.x - railWidth / 2) <= 1, label + ' 버튼이 레일 중앙에 있어야 합니다.');
+    assert.ok(Math.abs(iconX - targetX) <= 1 && Math.abs(iconY - target.y - target.height / 2) <= 1,
+      label + ' 아이콘이 버튼 중앙에 있어야 합니다.');
+  }
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await capabilities.getAttribute('aria-expanded'), 'true', '열어 둔 상세 내용이 유지됩니다.');
+  await detail.getByText(sessionId, { exact: true }).waitFor();
+  await sidebar.getByRole('radio').first().waitFor({ state: 'hidden' });
+  await page.keyboard.press('Escape');
+  await screenshot(page, 'sidebar-collapsed');
+
+  await toggle.press('Tab');
+  assert.ok(await sessions.evaluate(element => element === document.activeElement));
+  await page.keyboard.press('Tab');
+  assert.ok(await settings.evaluate(element => element === document.activeElement), '숨은 필터와 세션 행을 건너뜁니다.');
+  await page.keyboard.press('Enter');
+  await main.locator('#settings-title').waitFor();
+  await sidebar.getByRole('button', { name: '사이드바 열기' }).waitFor();
+  const content = page.locator('#workspace-content');
+  const scrollPosition = await content.evaluate(element => {
+    element.scrollTop = 64;
+    return element.scrollTop;
+  });
+  assert.ok(scrollPosition > 0, '설정 본문을 스크롤한 상태에서 검증합니다.');
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    await toggle.press('Enter');
+    await main.locator('#settings-title').waitFor();
+    assert.equal((await sidebar.boundingBox()).width, expandedWidth, '동작 줄이기에서는 즉시 펼칩니다.');
+    assert.equal(await content.evaluate(element => element.scrollTop), scrollPosition, '펼쳐도 설정의 스크롤 위치가 유지됩니다.');
+    await toggle.press('Enter');
+    assert.equal((await sidebar.boundingBox()).width, railWidth, '동작 줄이기에서는 즉시 접습니다.');
+    assert.equal(await content.evaluate(element => element.scrollTop), scrollPosition, '접어도 설정의 스크롤 위치가 유지됩니다.');
+    await sessions.click();
+    await detail.getByText(sessionId, { exact: true }).waitFor();
+    await sidebar.getByRole('button', { name: '사이드바 열기' }).press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.ok(await workingFilter.isChecked(), '다시 열면 선택한 필터가 유지됩니다.');
+    await sidebar.getByRole('radio', { name: '전체' }).click();
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
 }
 
 async function verifyDocumentFont(page) {
@@ -134,16 +252,42 @@ async function sendHook(connectionFile, session, kind, fields = {}, toolId = 'co
   assert.equal(stdout + stderr, '');
 }
 
-async function verifyToolFilter(page, connection, working) {
+async function verifyToolFilter({ page, widget }, connection, working) {
+  await page.evaluate(() => window.amatta.writeSettings({ paused: false }));
   await sendHook(connection, working, 'Elicitation', { prompt_id: 'claude-prompt' }, 'claude-code');
+  await widget.locator('[data-widget-speech="request"][data-tone="input"]').filter({ hasText: '입력 요청' }).waitFor();
+  await page.evaluate(() => window.amatta.writeSettings({ paused: true }));
   const filter = page.getByLabel('도구 필터', { exact: true });
   const detail = page.locator('#session-detail');
   await filter.getByRole('radio', { name: 'Claude Code', exact: true }).click();
-  await detail.getByText('입력 요청 발생 · 현재 대기 여부와 해소 여부 미확인', { exact: true }).waitFor();
+  await detail.getByRole('note').getByText('입력 요청', { exact: true }).waitFor();
+  await verifySessionBadge(page.locator('button[data-tool-id="claude-code"]'), '입력 요청', '--attention-dot');
   assert.deepEqual(await page.locator('button[data-session-id]').evaluateAll(rows => rows.map(row => row.dataset.toolId)), ['claude-code']);
   await filter.getByRole('radio', { name: 'Codex CLI', exact: true }).click();
   await page.locator('button[data-tool-id="codex"][data-session-id="' + working.id + '"]').click();
-  await detail.getByText('응답 종료 신호 · 현재 진행 여부 미확인', { exact: true }).waitFor();
+  await detail.getByRole('note').getByText('응답 종료 신호', { exact: true }).waitFor();
+}
+
+async function verifySidebarTime(page, connection, session) {
+  // A child event updates the last receipt without changing the parent's state.
+  await sendHook(connection, session, 'PreToolUse', { agent_id: 'time-check', turn_id: 'turn-b', tool_name: 'Bash' });
+  const { sessions } = await page.evaluate(() => window.amatta.readState());
+  const summary = sessions.find(item => item.toolId === 'codex' && item.nativeSessionId === session.id);
+  const received = Date.parse(summary.lastReceivedAt);
+  assert.ok(received > Date.parse(summary.lastObservedAt));
+  const row = page.locator('button[data-tool-id="codex"][data-session-id="' + session.id + '"]');
+  const time = row.locator('time[datetime="' + summary.lastReceivedAt + '"]');
+  await time.waitFor();
+  const detail = page.locator('#session-detail');
+  for (const [elapsed, expected] of [[59_999, '방금'], [60_000, '1분 전'], [3_600_000, '1시간 전'], [86_400_000, '1일 전']]) {
+    await page.clock.setFixedTime(received + elapsed);
+    await row.getByText(expected, { exact: true }).waitFor();
+    assert.equal(await time.innerText(), expected);
+  }
+  const absoluteTime = await detail.getByText('마지막 수신', { exact: true }).locator('+ dd').innerText();
+  assert.match(absoluteTime, /\d{2}:\d{2}:\d{2}/u);
+  assert.equal(await time.getAttribute('title'), '마지막 수신 ' + absoluteTime);
+  assert.equal(await page.getByText('오래된 상태 정보', { exact: true }).count(), 0);
 }
 
 async function verifyRetainedDetail(page, connectionFile, working) {
@@ -175,39 +319,102 @@ async function verifyRetainedDetail(page, connectionFile, working) {
   await page.locator('button[data-session-id="' + working.id + '"]').click();
   const detail = page.locator('#session-detail');
   await detail.getByText(working.id, { exact: true }).waitFor();
-  assert.equal(await detail.getByText('일부 요청 추적 제한', { exact: true }).count(), 0);
+  assert.equal(await detail.getByText('보관 한도로 일부 요청의 상태를 확인할 수 없어요.', { exact: true }).count(), 0);
   await page.locator('button[data-session-id="' + sample.id + '"]').click();
   await detail.getByText(sample.id, { exact: true }).waitFor();
   await detail.getByText('최근 기록만 표시', { exact: true }).waitFor();
-  await detail.getByText('일부 요청 추적 제한', { exact: true }).waitFor();
+  await detail.getByText('보관 한도로 일부 요청의 상태를 확인할 수 없어요.', { exact: true }).waitFor();
   await detail.getByRole('heading', { name: '요청 기록 128' }).waitFor();
   assert.equal(await detail.getByText(working.id, { exact: true }).count(), 0);
 }
 
-async function verifyMotionCycle(widget, reaction, duration) {
-  const selector = '[data-reaction="' + reaction + '"] .widget-pet-sprite';
+async function verifyWorkingDots(label) {
+  const dots = label.locator('[data-working-dots]');
+  assert.equal(await dots.textContent(), '...');
+  const frames = await dots.evaluate(element => {
+    const points = [...element.children];
+    const animations = points.map(point => point.getAnimations()[0]);
+    if (animations.some(animation => !animation || animation.effect.getTiming().iterations !== Infinity)) {
+      throw new Error('작업 중 점이 각각 반복되어야 합니다.');
+    }
+    const times = animations.map(animation => animation.currentTime);
+    try {
+      return [200, 600, 1000, 1400, 1800].map(time => {
+        for (const animation of animations) animation.currentTime = time;
+        const bounds = element.closest('[data-widget-working], [data-widget-speech]').getBoundingClientRect();
+        return { opacity: points.map(point => Number(getComputedStyle(point).opacity)), x: bounds.x, width: bounds.width };
+      });
+    } finally {
+      animations.forEach((animation, index) => { animation.currentTime = times[index]; });
+    }
+  });
+  assert.deepEqual(frames.map(frame => frame.opacity), [[0, 0, 0], [1, 0, 0], [1, 1, 0], [1, 1, 1], [0, 0, 0]]);
+  assert.ok(frames.every(frame => frame.x === frames[0].x && frame.width === frames[0].width),
+    '점이 늘어나는 동안 작업 중 문구의 위치와 너비가 유지되어야 합니다.');
+}
+
+async function verifyMotionCycle(widget, pose, duration) {
+  const selector = '[data-pose="' + pose + '"] .widget-pet-image';
   // Wait for a second real iteration. A one-shot animation or one reset by each poll cannot pass.
   await widget.waitForFunction(selector => {
     const animation = document.querySelector(selector)?.getAnimations()[0];
     return animation?.effect.getComputedTiming().currentIteration >= 1;
-  }, selector, { timeout: duration + 6500, polling: 80 });
-  const cycle = await widget.locator(selector).evaluate(sprite => {
-    const effect = sprite.getAnimations()[0].effect;
-    const frames = effect.getKeyframes();
-    return {
-      duration: effect.getTiming().duration, repeats: effect.getTiming().iterations === Infinity,
-      moving: frames.map(frame => frame.transform !== 'none'),
-      finalRest: (1 - frames.at(-2).computedOffset) * effect.getTiming().duration,
-    };
+  }, selector, { timeout: duration + 6500, polling: 80 }).catch(async error => {
+    const observed = await widget.evaluate(selector => {
+      const pet = document.querySelector('[data-widget-mode]');
+      const sprite = document.querySelector(selector)?.parentElement ?? document.querySelector('.widget-pet-sprite');
+      const animation = sprite?.querySelector('img').getAnimations()[0];
+      return { visibility: document.visibilityState, focused: document.hasFocus(), reaction: pet?.dataset.reaction,
+        pose: sprite?.dataset.pose, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        frames: sprite?.dataset.frames, playback: animation?.playState, time: animation?.currentTime,
+        iteration: animation?.effect?.getComputedTiming().currentIteration };
+    }, selector);
+    throw new Error('위젯 반복 확인 실패 · ' + pose + ' · ' + JSON.stringify(observed), { cause: error });
+  });
+  const cycle = await widget.locator(selector).evaluate(image => {
+    const viewport = image.parentElement;
+    const fox = viewport.dataset.frames === 'fox';
+    const bounds = viewport.getBoundingClientRect();
+    const animation = image.getAnimations()[0];
+    const time = animation.currentTime;
+    const { duration, iterations } = animation.effect.getTiming();
+    const columns = new Set();
+    const rows = new Set();
+    let aligned = true;
+    let previousColumn;
+    let lastChange = 0;
+    try {
+      for (let sample = 0; sample < duration; sample += 10) {
+        animation.currentTime = sample;
+        const frame = image.getBoundingClientRect();
+        const column = (bounds.left - frame.left) / bounds.width;
+        const row = (bounds.top - frame.top) / bounds.height;
+        aligned &&= Math.abs(column - Math.round(column)) < 0.001 &&
+          Math.abs(row - Math.round(row)) < 0.001 &&
+          Math.abs(frame.width / bounds.width - (fox ? 4 : 6)) < 0.001 &&
+          Math.abs(frame.height / bounds.height - (fox ? 8 : 4)) < 0.001 &&
+          getComputedStyle(image).transform === 'none' && getComputedStyle(viewport).transform === 'none';
+        const frameColumn = Math.round(column);
+        if (frameColumn !== previousColumn) lastChange = sample;
+        previousColumn = frameColumn;
+        columns.add(frameColumn);
+        rows.add(Math.round(row));
+      }
+    } finally {
+      animation.currentTime = time;
+    }
+    return { duration, fox, repeats: iterations === Infinity, aligned, rows: [...rows], columns: [...columns].sort(),
+      finalRest: duration - lastChange };
   });
   assert.equal(cycle.duration, duration);
   assert.ok(cycle.repeats);
-  if (reaction === 'idle') {
-    assert.ok(cycle.moving.includes(true), '기본 모션이 실제 자세를 바꿉니다.');
-  } else {
-    assert.ok(Math.abs(cycle.finalRest - 2000) < 20, '동작 뒤 약 2초간 기본 자세가 유지됩니다.');
-    assert.deepEqual(cycle.moving.slice(-2), [false, false]);
-    if (reaction === 'request') assert.deepEqual(cycle.moving.slice(0, 5), [false, true, false, true, false]);
+  assert.ok(cycle.aligned, '각 프레임이 위젯의 같은 영역에 온전히 표시되어야 합니다.');
+  assert.deepEqual(cycle.columns, cycle.fox ? [0, 1, 2, 3] : [0, 1, 2, 3, 4, 5]);
+  const poses = cycle.fox ? ['idle', 'working', 'approval', 'input', 'stop', 'error', 'sleepy', 'sulking']
+    : ['idle', 'request', 'stop', 'working'];
+  assert.deepEqual(cycle.rows, [poses.indexOf(pose)]);
+  if (['request', 'approval', 'input', 'stop', 'sulking'].includes(pose)) {
+    assert.ok(cycle.finalRest >= 1900, '알림 동작 뒤 마지막 자세가 유지되어야 합니다.');
   }
 }
 
@@ -219,6 +426,31 @@ async function waitForBridgeState(read, matches, description) {
     await delay(80);
   } while (performance.now() < deadline);
   assert.fail(description);
+}
+
+async function verifyWidgetOnPrimary(dashboard) {
+  await waitForBridgeState(dashboard.widgetVisible, visible => visible, '주 화면에 위젯이 표시되어야 합니다.');
+  const area = await dashboard.primaryWorkArea();
+  const bounds = await dashboard.widgetBounds();
+  assert.ok(Math.abs(bounds.x + bounds.width / 2 - area.x - area.width / 2) <= 1 &&
+    Math.abs(bounds.y - area.y - 8) <= 1, '위젯은 주 모니터 작업 영역의 상단 중앙에 있어야 합니다.');
+}
+
+async function verifyStars(pet, color) {
+  const stars = pet.locator('[data-widget-sparkles="' + color + '"] .widget-pet-star');
+  const styles = await stars.evaluateAll(stars => stars.map(star => {
+    const css = getComputedStyle(star);
+    const animation = star.getAnimations()[0];
+    return { rgb: css.backgroundColor.match(/\d+/gu).map(Number), delay: css.animationDelay,
+      repeats: animation?.effect.getTiming().iterations === Infinity,
+      opacityLevels: new Set(animation?.effect.getKeyframes().map(frame => frame.opacity)).size };
+  }));
+  assert.equal(styles.length, 3);
+  assert.equal(new Set(styles.map(star => star.delay)).size, 3);
+  for (const { rgb: [r, g, b], repeats, opacityLevels } of styles) {
+    assert.ok(color === 'amber' ? r > g && g > b : g > r && g > b, '반응마다 지정한 별 색상이 적용되어야 합니다.');
+    assert.ok(repeats && opacityLevels > 1, '별의 밝기가 반복해서 변해야 합니다.');
+  }
 }
 
 async function verifyUnseenReactions(dashboard, connection, approval, working, ended) {
@@ -234,24 +466,100 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   const settings = page.getByRole('button', { name: '설정', exact: true });
   await widget.bringToFront();
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
-  await verifyMotionCycle(widget, 'idle', 4000);
+  await sendHook(connection, approval, 'PostToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-a' });
+  const running = pet.locator('[data-widget-speech="working"]');
+  await running.filter({ hasText: '작업중... (2개)' }).waitFor();
+  await verifyWorkingDots(running);
+  await verifyMotionCycle(widget, 'working', 1200);
+  await widget.emulateMedia({ reducedMotion: 'reduce' });
+  await running.waitFor();
+  assert.deepEqual(await running.locator('[data-working-dots] > span').evaluateAll(points =>
+    points.map(point => getComputedStyle(point).opacity)), ['1', '1', '1']);
+  assert.equal(await pet.locator('[data-pose="working"]').count(), 1);
+  assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
+  await widget.emulateMedia({ reducedMotion: 'no-preference' });
+
+  await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
+  await target('stop', approval);
+  await pet.locator('[data-widget-speech="stop"] .widget-parallel-work').filter({ hasText: /^작업 중 1개$/u }).waitFor();
+  await screenshot(widget, 'widget-parallel-work', { omitBackground: true, scale: 'css' });
+  await pet.click();
+  await detail.getByText(approval.id, { exact: true }).waitFor();
+  await reaction('idle');
+  await settings.click();
+  await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a', tool_name: 'Bash' });
+  await target('request', approval);
+  await pet.locator('[data-pose="approval"]').waitFor();
+  await pet.locator('[data-widget-speech="request"] .widget-parallel-work').waitFor();
+  assert.ok((await widget.evaluate(() => window.amattaWidget.readState())).workingCount > 0,
+    '다른 세션이 작업 중이어도 요청을 먼저 표시합니다.');
+  assert.equal(await running.count(), 0);
+
+  await summaryIndicator(page, '확인 필요 1개').waitFor();
+  await sendHook(connection, approval, 'PostToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-a-resumed' });
+  await summaryIndicator(page, '확인 필요 0개').waitFor();
+  await running.waitFor();
+  await pet.locator('[data-pose="working"]').waitFor();
+  assert.equal(await pet.locator('[data-widget-sparkles="amber"]').count(), 0,
+    '승인 표시가 사라지면 상세를 열지 않아도 여우가 작업 중 동작으로 돌아갑니다.');
 
   await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a', tool_name: 'Bash' });
-  await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
+  await target('request', approval);
   await sendHook(connection, working, 'Stop', { turn_id: 'turn-b', stop_hook_active: false });
   await page.bringToFront();
   await page.locator('button[data-session-id="' + ended.id + '"]').click();
   await detail.getByText(ended.id, { exact: true }).waitFor();
   await target('request', approval);
-  await verifyMotionCycle(widget, 'request', 2680);
+  await verifyMotionCycle(widget, 'approval', 2680);
+  const speech = pet.locator('[data-widget-speech="request"]');
+  assert.match(await speech.innerText(), /승인 요청/u);
+  await verifyStars(pet, 'amber');
+  assert.ok(await speech.evaluate(bubble => {
+    const b = bubble.getBoundingClientRect();
+    const p = document.querySelector('.widget-pet-sprite').getBoundingClientRect();
+    return b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= p.top;
+  }), '말풍선 전체가 캐릭터 위에 보여야 합니다.');
+  if (screenshotDir) {
+    await pet.evaluate(button => button.blur());
+    const animation = await pet.locator('.widget-pet-image').evaluateHandle(image => image.getAnimations()[0]);
+    try {
+      await animation.evaluate(a => { a.pause(); a.currentTime = 360; });
+      await screenshot(widget, 'widget-pet-bubble', { animations: 'allow', omitBackground: true, scale: 'css' });
+    } finally {
+      await animation.evaluate(a => a.play());
+      await animation.dispose();
+    }
+  }
   await pet.click();
   await detail.getByText(approval.id, { exact: true }).waitFor();
   await target('stop', working);
   await verifyMotionCycle(widget, 'stop', 2560);
+  await page.evaluate(() => window.amatta.writeTheme('dark'));
+  await verifyThemeApplied(dashboard, 'dark');
+  await verifyStars(pet, 'green');
+  assert.equal(await widget.locator('body').evaluate(e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await screenshot(widget, 'widget-stop-dark', { omitBackground: true, scale: 'css' });
+  await page.evaluate(() => window.amatta.writeWidgetAppearance({ mode: 'simple' }));
+  await verifySignalColor(summaryIndicator(page, '확인 필요 2개'), 'amber');
+  await verifySignalColor(widget.getByText('확인 필요 2', { exact: true }), 'amber');
+  await verifySessionBadge(page.locator('button[data-session-id="' + approval.id + '"]'), '승인 요청', '--attention-dot');
+  await verifySessionBadge(page.locator('button[data-session-id="' + working.id + '"]'), '응답 종료 신호', '--review-dot');
+  await page.evaluate(() => window.amatta.writeTheme('light'));
+  await verifyThemeApplied(dashboard, 'light');
+  await sendHook(connection, approval, 'Interrupt', { turn_id: 'turn-a' });
+  await verifySignalColor(summaryIndicator(page, '확인 필요 1개'), 'green');
+  await verifySignalColor(widget.getByText('확인 필요 1', { exact: true }), 'green');
+  await page.evaluate(() => window.amatta.writeWidgetAppearance({ mode: 'character' }));
+  await waitForBridgeState(() => widget.evaluate(() => window.amattaWidget.readState()),
+    state => state.attentionCount === 1 && state.requestCount === 0 && state.reaction === 'stop',
+    '아직 읽지 않은 종료 알림만 남아야 합니다.');
   await pet.click();
   await detail.getByText(working.id, { exact: true }).waitFor();
   await reaction('idle');
-  await detail.getByText('응답 종료 신호 · 현재 진행 여부 미확인', { exact: true }).waitFor();
+  await pet.locator('[data-widget-speech="idle"]').getByText('대기', { exact: true }).waitFor();
+  await verifyMotionCycle(widget, 'idle', 4000);
+  await verifySignalColor(detail.getByRole('note').getByText('응답 종료 신호', { exact: true }), 'green');
+  await verifySessionBadge(page.locator('button[data-session-id="' + working.id + '"]'), '응답 종료 신호', '--review-dot');
 
   const selected = await page.evaluate(async id => {
     const state = await window.amatta.readState();
@@ -269,11 +577,16 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await sendHook(connection, working, 'PermissionRequest', { turn_id: 'turn-b', tool_name: 'Bash' });
   await target('request', working);
   await reaction('request');
-  assert.equal(await pet.locator('.widget-pet-sprite').evaluate(sprite => sprite.getAnimations().length), 0);
+  const image = pet.locator('.widget-pet-image');
+  assert.equal(await pet.locator('[data-widget-sparkles="amber"] .widget-pet-star').count(), 3);
+  assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
+  const requestPose = await image.evaluate(element => getComputedStyle(element).top);
   await pet.click();
-  await detail.getByText('승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인', { exact: true }).waitFor();
+  await detail.getByRole('note').getByText('승인 요청', { exact: true }).waitFor();
   await reaction('idle');
-  assert.equal(await pet.locator('.widget-pet-sprite').evaluate(sprite => sprite.getAnimations().length), 0);
+  assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
+  assert.equal(await image.evaluate(element => getComputedStyle(element).top), requestPose,
+    '알림을 읽은 뒤에도 마지막 승인 신호가 남아 있으면 승인 자세를 유지합니다.');
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
 
   await settings.click();
@@ -294,6 +607,94 @@ async function verifyWidgetSize(dashboard, width, height) {
   if (!rendererOnly) assert.deepEqual(await dashboard.widgetLimits(), [[width, height], [width, height]]);
 }
 
+async function verifyThemeApplied({ page, widget }, scheme) {
+  await Promise.all([page, widget].map(view => view.waitForFunction(expected =>
+    matchMedia('(prefers-color-scheme: dark)').matches === (expected === 'dark') &&
+    getComputedStyle(document.documentElement).colorScheme === expected, scheme)));
+}
+
+async function verifyThemeOptions(dashboard) {
+  const { page, widget } = dashboard;
+  const group = page.getByRole('radiogroup', { name: '화면 테마', exact: true });
+  await group.getByRole('radio', { name: '시스템', checked: true }).waitFor();
+  assert.deepEqual(await group.getByRole('radio').allInnerTexts(), ['라이트', '다크', '시스템']);
+  assert.equal(await page.evaluate(() => window.amatta.readTheme()), 'system');
+  const systemIsDark = rendererOnly ? false : await dashboard.nativeThemeIsDark();
+  await verifyThemeApplied(dashboard, systemIsDark ? 'dark' : 'light');
+  const backgrounds = () => Promise.all([page.locator('body'), widget.locator('button[data-widget-mode]')]
+    .map(element => element.evaluate(e => getComputedStyle(e).backgroundColor)));
+  await group.getByRole('radio', { name: '라이트' }).click();
+  await verifyThemeApplied(dashboard, 'light');
+  const light = await backgrounds();
+  await group.getByRole('radio', { name: '다크' }).click();
+  await verifyThemeApplied(dashboard, 'dark');
+  const dark = await backgrounds();
+  assert.ok(light.every((value, i) => value !== dark[i]), '두 창의 배경색이 선택한 테마를 따라야 합니다.');
+  await group.getByRole('radio', { name: '시스템' }).click();
+  await verifyThemeApplied(dashboard, systemIsDark ? 'dark' : 'light');
+  if (rendererOnly) {
+    await dashboard.setSystemScheme('dark');
+    await verifyThemeApplied(dashboard, 'dark');
+    await dashboard.setSystemScheme('light');
+    await verifyThemeApplied(dashboard, 'light');
+  }
+  await group.getByRole('radio', { name: '라이트' }).click();
+  await verifyThemeApplied(dashboard, 'light');
+}
+
+async function verifyFrameArtwork(image) {
+  const uniqueFrames = await image.evaluate(image => {
+    const canvas = document.createElement('canvas');
+    const columns = image.parentElement.dataset.frames === 'fox' ? 4 : 6;
+    const size = image.naturalWidth / columns;
+    canvas.width = canvas.height = size;
+    const pen = canvas.getContext('2d');
+    return Array.from({ length: image.naturalHeight / size }, (_, row) => {
+      const drawings = new Set();
+      for (let column = 0; column < columns; column++) {
+        pen.clearRect(0, 0, size, size);
+        pen.drawImage(image, column * size, row * size, size, size, 0, 0, size, size);
+        drawings.add(canvas.toDataURL());
+      }
+      return drawings.size;
+    });
+  });
+  assert.ok(uniqueFrames.every(count => count >= 3), '각 반응에는 서로 다른 그림이 적어도 세 장 필요합니다.');
+}
+
+async function verifyWidgetDrag(dashboard, corner) {
+  const { widget, page } = dashboard;
+  const grab = corner === 'top-left' ? { x: 30, y: 20 } : { x: 76, y: 80 };
+  // Playwright injects pointer events into Chromium. Supply the matching desktop
+  // cursor separately so testing a screen edge never moves the user's mouse.
+  const drag = rendererOnly ? null : await dashboard.prepareDrag(corner);
+  dashboard.readDragPhases?.();
+  try {
+    await widget.mouse.move(grab.x, grab.y);
+    await widget.mouse.down();
+    await widget.mouse.move(grab.x + 15, grab.y + 12);
+    await widget.mouse.up();
+    await widget.evaluate(() => window.amattaWidget.readState());
+    if (drag) {
+      await waitForBridgeState(() => drag.evaluate(d => {
+        const b = d.win.getBounds();
+        return Math.abs(b.x - d.expected.x) <= 1 && Math.abs(b.y - d.expected.y) <= 1;
+      }), moved => moved, '끌어 놓은 위젯이 디스플레이 작업 영역 경계에 맞아야 합니다.');
+    } else {
+      const phases = dashboard.readDragPhases();
+      assert.deepEqual(phases[0], { phase: 'start', offset: grab });
+      assert.ok(phases.some(item => item.phase === 'move'));
+      assert.equal(phases.at(-1).phase, 'end');
+    }
+    assert.ok(await page.getByRole('heading', { name: '위젯 모양' }).isVisible(), '드래그 후에는 세션을 열지 않습니다.');
+  } finally {
+    if (drag) {
+      await drag.evaluate(d => d.restore());
+      await drag.dispose();
+    }
+  }
+}
+
 async function verifyWidgetAppearance(dashboard, directory, connection, approval, working, ended) {
   const { page, widget } = dashboard;
   const simple = page.getByRole('radio', { name: '심플형', exact: true });
@@ -302,32 +703,66 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   const petImage = pet.locator('img');
   await page.getByRole('heading', { name: '위젯 모양' }).waitFor();
   assert.equal(await simple.isChecked(), true);
+  await widget.emulateMedia({ reducedMotion: 'no-preference' });
+  const simpleWorking = widget.locator('[data-widget-working]');
+  assert.equal(await simpleWorking.textContent(), '작업중...');
+  await verifyWorkingDots(simpleWorking);
+  await verifyWidgetDrag(dashboard, 'top-left');
   await character.click();
-  await verifyWidgetSize(dashboard, 100, 88);
-  await widget.waitForFunction(() => document.querySelector('.widget-pet-image')?.naturalWidth > 0);
+  await verifyWidgetSize(dashboard, 152, 116);
+  await pet.waitFor();
+  await verifyWidgetDrag(dashboard, 'bottom-right');
+  await widget.waitForFunction(() => {
+    const image = document.querySelector('.widget-pet-image');
+    return image?.naturalWidth === 384 && image.naturalHeight === 768;
+  });
   const builtin = await petImage.getAttribute('src');
+  await verifyFrameArtwork(petImage);
+  // The sidebar test restores the OS preference. CI can have reduced motion enabled.
+  await page.bringToFront();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const [pose, duration] of [['input', 2680], ['error', 2400], ['sleepy', 3200], ['sulking', 4200]]) {
+    await page.getByLabel('동작 미리보기').selectOption(pose);
+    await verifyMotionCycle(page, pose, duration);
+  }
+  await page.getByLabel('동작 미리보기').selectOption('idle');
   assert.equal(await pet.getAttribute('data-reaction'), 'idle', '이전에 수신한 승인 요청을 모션으로 재생하지 않습니다.');
-  assert.equal(await pet.getAttribute('title'), '관측 중인 세션 2개, 확인 필요 1개 · 세션 상세 열기');
+  assert.match(await pet.getAttribute('title'), /작업중 ·/u);
+  await pet.locator('[data-pose="approval"]').waitFor();
   assert.equal(await pet.locator('[data-widget-badge="attention"]').innerText(), '1');
+  assert.match(await pet.locator('[data-widget-speech="attention"]').innerText(), /승인 요청/u);
+  assert.equal(await pet.locator('[data-widget-sparkles]').count(), 0);
   assert.ok(await widget.evaluate(() => [document.documentElement, document.body, document.getElementById('root')].every(
     element => getComputedStyle(element).backgroundColor === 'rgba(0, 0, 0, 0)')), '캐릭터 주변 바탕은 투명해야 합니다.');
   await screenshot(widget, 'widget-character');
   await captureCharacterBackdrops(widget);
-  await pet.click();
+  if (screenshotDir) {
+    await page.getByRole('radio', { name: '다크', exact: true }).click();
+    await verifyThemeApplied(dashboard, 'dark');
+    await screenshot(page, 'settings-dark');
+    await page.getByRole('radio', { name: '라이트', exact: true }).click();
+    await verifyThemeApplied(dashboard, 'light');
+  }
+  await pet.press('Enter');
   await page.locator('#session-detail').getByText(approval.id, { exact: true }).waitFor();
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await waitForBridgeState(() => page.evaluate(() => window.amatta.readState()),
     state => state.notificationFeed === 'connected', '알림 스트림이 연결되어야 합니다.');
   await verifyUnseenReactions(dashboard, connection, approval, working, ended);
   await page.getByRole('button', { name: '캐릭터 생성', exact: true }).click();
-  await widget.waitForFunction(() => document.querySelector('.widget-pet-image')?.src.startsWith('data:image/png;base64,'));
+  await widget.waitForFunction(() => {
+    const image = document.querySelector('.widget-pet-image');
+    return image?.src.startsWith('data:image/png;base64,') && image.naturalWidth === 144 && image.naturalHeight === 96;
+  });
   const generated = await petImage.getAttribute('src');
+  await verifyFrameArtwork(petImage);
+  await verifyMotionCycle(widget, 'idle', 4000);
   await simple.click();
   await widget.locator('button[data-widget-mode="simple"]').waitFor();
   await verifyWidgetSize(dashboard, 320, 48);
   await character.click();
   await pet.waitFor();
-  assert.equal(await petImage.getAttribute('src'), generated);
+  await widget.waitForFunction(src => document.querySelector('.widget-pet-image')?.getAttribute('src') === src, generated);
   await page.getByRole('button', { name: '기본 캐릭터로 복원', exact: true }).click();
   await widget.waitForFunction(src => document.querySelector('.widget-pet-image')?.getAttribute('src') === src, builtin);
 
@@ -351,6 +786,11 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
     const image = document.querySelector('.widget-pet-image');
     return image?.src.startsWith('data:image/png;base64,') && image.naturalWidth === 128 && image.naturalHeight === 64;
   });
+  assert.equal(await petImage.evaluate(image => image.getAnimations().length), 0, '가져온 단일 이미지는 그대로 표시합니다.');
+  await sendHook(connection, approval, 'PreToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-after-import' });
+  await pet.locator('[data-pose="working"][data-frames="still"]').waitFor();
+  assert.match(await pet.getAttribute('aria-label'), /작업중 ·/u);
+  assert.equal(await petImage.evaluate(image => image.getAnimations().length), 0);
   return petImage.getAttribute('src');
 }
 
@@ -360,7 +800,7 @@ async function verifyCharacterPrompt(page, clipboardWrites) {
   const description = page.getByRole('textbox', { name: '캐릭터 설명', exact: true });
   const preview = page.getByRole('textbox', { name: '생성 프롬프트', exact: true });
   const copy = page.getByRole('button', { name: '프롬프트 복사', exact: true });
-  const copied = page.getByText('프롬프트를 복사했습니다.', { exact: true });
+  const copied = page.getByText('복사됨', { exact: true });
   assert.equal(await description.inputValue(), '');
   const defaultPrompt = await preview.inputValue();
   assert.match(defaultPrompt, /여우/u);
@@ -381,7 +821,7 @@ async function verifyCharacterPrompt(page, clipboardWrites) {
   await open.click();
 }
 
-async function launchElectron(connectionFile, profile) {
+async function launchElectron(connectionFile, profile, { atLogin = false } = {}) {
   const executablePath = packagedExe ?? (await import('electron')).default;
   const launchArgs = ['--user-data-dir=' + profile];
   if (!packagedExe) launchArgs.push('.');
@@ -389,7 +829,7 @@ async function launchElectron(connectionFile, profile) {
   const env = { ...process.env, AMATTA_CONNECTION_FILE: connectionFile };
   delete env.ELECTRON_RUN_AS_NODE;
   const application = await _electron.launch({
-    executablePath, cwd, args: launchArgs,
+    executablePath, cwd, args: atLogin ? [...launchArgs, '--amatta-login-start'] : launchArgs,
     env, chromiumSandbox: true, timeout: 30000,
   });
   try {
@@ -421,6 +861,9 @@ async function launchElectron(connectionFile, profile) {
       if (!page || !widget) await delay(50);
     }
     assert.ok(page && widget, '대시보드와 위젯 창이 열려야 합니다.');
+    // Let Electron's nativeTheme control the media query in the actual windows.
+    // Playwright otherwise emulates light mode for pages it attaches to.
+    await Promise.all([page, widget].map(view => view.emulateMedia({ colorScheme: null })));
     const configuration = await application.evaluate(({ app, BrowserWindow }) => {
       const windows = BrowserWindow.getAllWindows();
       const top = windows.find(item => item.webContents.getURL().endsWith('?view=widget'));
@@ -436,12 +879,37 @@ async function launchElectron(connectionFile, profile) {
     assert.equal(configuration.sandboxDisabled, false);
     return {
       page, widget, pid: appInfo.pid,
+      dashboardVisible: () => application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/index.html')).isVisible()),
+      nativeThemeIsDark: () => application.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors),
       widgetVisible: () => application.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget')).isVisible()),
+      closeWidget: () => application.evaluate(({ BrowserWindow }) => {
+        BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget')).close();
+      }),
+      primaryWorkArea: () => application.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea),
       widgetLimits: () => application.evaluate(({ BrowserWindow }) => {
         const top = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget'));
         return [top.getMinimumSize(), top.getMaximumSize()];
       }),
+      widgetBounds: () => application.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget')).getBounds()),
+      prepareDrag: corner => application.evaluateHandle(({ BrowserWindow, screen }, corner) => {
+        const win = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('?view=widget'));
+        const bounds = win.getBounds();
+        const area = screen.getDisplayMatching(bounds).workArea;
+        const cursor = { x: area.x, y: area.y };
+        const expected = { ...cursor };
+        if (corner === 'bottom-right') {
+          cursor.x += area.width - 1;
+          cursor.y += area.height - 1;
+          expected.x += area.width - bounds.width;
+          expected.y += area.height - bounds.height;
+        }
+        const original = screen.getCursorScreenPoint;
+        screen.getCursorScreenPoint = () => cursor;
+        return { win, expected, restore: () => { screen.getCursorScreenPoint = original; } };
+      }, corner),
       resize: (width, height) => application.evaluate(({ BrowserWindow }, size) => {
         BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/index.html')).setSize(size.width, size.height);
       }, { width, height }),
@@ -517,10 +985,14 @@ async function verify() {
     await writeFile(connection, '{}', { flag: 'wx' });
     dashboard = await launch(connection, profile);
     let { page } = dashboard;
-    await page.getByRole('heading', { name: '수집기에 연결할 수 없습니다' }).waitFor();
+    await page.getByRole('heading', { name: '수집기에 연결할 수 없어요' }).waitFor();
+    const indicator = page.locator('.shell-connection .connection-indicator');
+    const pulse = () => indicator.evaluate(dot => getComputedStyle(dot).animationName);
+    assert.equal(await pulse(), 'none');
     await dashboard.widget.getByRole('button', { name: '수집기 연결 미확인 · 대시보드 열기' }).waitFor();
-    await summaryIndicator(page, '관측 중인 세션 미확인').waitFor();
-    await summaryIndicator(page, '확인 필요 미확인').waitFor();
+    if (!rendererOnly) await verifyWidgetOnPrimary(dashboard);
+    await summaryIndicator(page, '세션 수 미확인').waitFor();
+    await summaryIndicator(page, '확인할 세션 수 미확인').waitFor();
     await page.getByRole('button', { name: '다시 연결' }).click();
     stage = '수집기 복구 및 빈 화면';
     await unlink(connection);
@@ -528,10 +1000,16 @@ async function verify() {
       { cwd: root, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     server.stderr.setEncoding('utf8').on('data', chunk => process.stderr.write(chunk));
     server.on('error', error => console.error('수집기 실행 오류', error.message));
-    await page.getByRole('heading', { name: '연결된 세션이 없습니다' }).waitFor();
-    await summaryIndicator(page, '관측 중인 세션 0개').waitFor();
+    await page.getByRole('heading', { name: '아직 연결된 세션이 없어요' }).waitFor();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.equal(await pulse(), 'collector-pulse');
+    assert.equal(await indicator.evaluate(dot => getComputedStyle(dot).animationDuration), '2s');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await pulse(), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await summaryIndicator(page, '세션 0개').waitFor();
     await summaryIndicator(page, '확인 필요 0개').waitFor();
-    await dashboard.widget.getByRole('button', { name: '관측 중인 세션 0개, 확인 필요 0개 · 대시보드 열기' }).waitFor();
+    await dashboard.widget.getByRole('button', { name: '세션 0개, 확인 필요 0개 · 대시보드 열기' }).waitFor();
     await page.getByText('합성 데이터', { exact: true }).waitFor();
     await verifyDocumentFont(page);
     await assertAligned(page, ['.context-title', '.shell-empty h1']);
@@ -555,7 +1033,10 @@ async function verify() {
     }
     await row(approval).click();
     const detail = page.locator('#session-detail');
-    await detail.getByText('승인 요청 발생 · 현재 대기 여부와 해소 여부 미확인', { exact: true }).waitFor();
+    await verifySignalColor(detail.getByRole('note').getByText('승인 요청', { exact: true }), 'amber');
+    await verifySessionBadge(row(approval), '승인 요청', '--attention-dot');
+    await verifySessionBadge(row(working), '작업 중', '--working-dot');
+    await verifySessionBadge(row(ended), '세션 종료', '--muted-foreground');
     await firstFont(detail.getByRole('heading', { name: 'Orchard', exact: true }));
     await firstFont(page.getByLabel('세션 필터').getByRole('radio', { name: '전체', exact: true }));
     if (rendererOnly) await verifyKoreanGlyphs(page);
@@ -568,6 +1049,7 @@ async function verify() {
     await assertAligned(page, sidebarLabels);
     await assertAligned(page, rowLabels);
     await screenshot(page, 'sessions');
+    if (screenshotDir) await screenshot(page, 'session-badges', { clip: await page.locator('.sidebar-rows').boundingBox(), scale: 'css' });
     await dashboard.resize(800, 600);
     await page.waitForFunction(() => innerWidth <= 810);
     await assertAligned(page, contentEdges);
@@ -588,16 +1070,12 @@ async function verify() {
         '최소 창 너비에서 필터와 세션 상태 문구 전체를 표시');
     }
     await screenshot(page, 'compact');
-    await page.getByRole('button', { name: '사이드바 접기' }).click();
-    assert.equal(await row(approval).isVisible(), false);
-    await detail.getByRole('heading', { name: 'Orchard' }).waitFor();
-    const openSidebar = page.getByRole('button', { name: '사이드바 열기' });
-    await openSidebar.focus();
-    await openSidebar.press('Enter');
-    await row(approval).waitFor();
+    stage = '사이드바 접기 애니메이션·레일 탐색·본문 유지·동작 줄이기';
+    await verifySidebar(page, working.id);
+    await row(approval).click();
     await dashboard.resize(1280, 840);
     await page.waitForFunction(() => innerWidth > 1000);
-    stage = '관측 요약의 접근 가능한 이름, 마우스 및 키보드 툴팁';
+    stage = '세션 요약의 접근 가능한 이름, 마우스 및 키보드 툴팁';
     await verifySummaryTooltips(page);
     const copyButton = detail.getByRole('button', { name: '경로 복사' });
     const copyTooltip = page.getByRole('tooltip', { name: '경로 복사' });
@@ -605,9 +1083,9 @@ async function verify() {
     await copyTooltip.waitFor();
     await copyButton.press('Escape');
     await copyTooltip.waitFor({ state: 'hidden' });
-    await detail.getByText('감지 지원 범위', { exact: true }).click();
-    await detail.getByText('승인 대기 판정', { exact: true }).waitFor();
-    await detail.getByText('감지 지원 범위', { exact: true }).click();
+    await detail.getByText('감지할 수 있는 항목', { exact: true }).click();
+    await detail.getByText('승인 대기 여부', { exact: true }).waitFor();
+    await detail.getByText('감지할 수 있는 항목', { exact: true }).click();
     const filters = page.getByLabel('세션 필터', { exact: true });
     // A single-select Radix toggle group exposes its items as radio buttons.
     for (const [name, session] of [['확인 필요', approval], ['작업 중', working], ['종료', ended]]) {
@@ -621,7 +1099,7 @@ async function verify() {
     assert.equal(await page.evaluate(() => typeof window.amattaWidget), 'undefined', '대시보드에 위젯 API를 노출하지 않습니다.');
     assert.ok(await widget.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
       document.documentElement.scrollHeight <= innerHeight), '위젯은 고정 창 안에 들어갑니다.');
-    await widget.getByRole('button', { name: '관측 중인 세션 2개, 확인 필요 1개 · 세션 상세 열기' }).waitFor();
+    await widget.getByRole('button', { name: /세션 2개.*확인 필요 1개.*세션 상세 열기/u }).waitFor();
     await screenshot(widget, 'widget');
     await widget.getByRole('button').click();
     await detail.getByText(approval.id, { exact: true }).waitFor();
@@ -629,17 +1107,28 @@ async function verify() {
     stage = '세션 상세와 경로 복사';
     await row(working).click();
     await detail.getByText(working.id, { exact: true }).waitFor();
-    await detail.getByText('관측된 요청이 없습니다.', { exact: true }).waitFor();
+    await detail.getByText('아직 받은 요청이 없어요.', { exact: true }).waitFor();
     assert.equal(await detail.getByText(orchardPath, { exact: true }).getAttribute('title'), orchardPath);
     const clipboardWrites = await dashboard.captureClipboard();
     await detail.getByRole('button', { name: '경로 복사' }).click();
-    await detail.getByText('경로를 복사했습니다.', { exact: true }).waitFor();
+    await detail.getByText('경로를 복사했어요.', { exact: true }).waitFor();
     assert.deepEqual(await clipboardWrites(), [orchardPath]);
 
     stage = '설정 변경 및 저장';
     await page.getByRole('button', { name: '설정', exact: true }).click();
+    // Exercise the renderer bridge without changing Windows startup entries.
+    if (rendererOnly) {
+      const name = 'Windows 로그인 시 자동 시작';
+      for (const previous of [false, true]) {
+        await page.getByRole('switch', { name, checked: previous, disabled: false, exact: true }).click();
+        await page.getByRole('switch', { name, checked: !previous, disabled: false, exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => window.amatta.readLoginStart()), !previous);
+      }
+    }
     await firstFont(page.locator('label[for="preference-paused"]'));
     await assertAligned(page, ['.context-title', '#settings-title', '#notifications-heading', '#collector-heading', 'label[for="preference-paused"]']);
+    stage = '두 창의 라이트·다크·시스템 테마';
+    await verifyThemeOptions(dashboard);
     stage = '위젯 외형 전환·파일 가져오기·캐릭터 생성 및 실시간 모션';
     const importedCharacter = await verifyWidgetAppearance(dashboard, directory, connection, approval, working, ended);
     stage = '기본·사용자 이미지 생성 프롬프트 미리보기와 복사';
@@ -647,6 +1136,13 @@ async function verify() {
     stage = '알림 설정 변경 및 저장';
     await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
     await widget.locator('[data-reaction="stop"]').waitFor();
+    const stopBubble = widget.locator('[data-widget-speech="stop"]');
+    assert.match(await stopBubble.innerText(), /응답 종료 신호/u);
+    const lightBubble = await stopBubble.evaluate(b => getComputedStyle(b).backgroundColor);
+    await page.getByRole('radio', { name: '다크', exact: true }).click();
+    await verifyThemeApplied(dashboard, 'dark');
+    assert.notEqual(await stopBubble.evaluate(b => getComputedStyle(b).backgroundColor), lightBubble,
+      '캐릭터 말풍선에도 선택한 테마가 표시되어야 합니다.');
     for (const [name, checked] of [['전체 알림 일시 정지', true], ['응답 종료 신호', false], ['알림 상세 요약', true]]) {
       const control = page.getByRole('switch', { name, exact: true });
       assert.equal(await control.isChecked(), !checked);
@@ -654,7 +1150,7 @@ async function verify() {
       await control.press('Space');
       await page.getByRole('switch', { name, checked, disabled: false, exact: true }).waitFor({ state: 'attached' });
     }
-    await summaryIndicator(page, '알림 일시 정지 켬').waitFor();
+    await summaryIndicator(page, '알림 일시 정지 중').waitFor();
     await widget.locator('[data-reaction="idle"]').waitFor();
     await screenshot(page, 'settings');
     assert.equal(await page.locator('html').getAttribute('data-blocked-directive'), null,
@@ -670,43 +1166,65 @@ async function verify() {
       await widget.getByRole('button').click();
       await detail.getByText(working.id, { exact: true }).waitFor();
     }
+    const savedBounds = rendererOnly ? null : await dashboard.widgetBounds();
     await dashboard.close();
     dashboard = null;
     dashboard = await launch(connection, profile);
+    if (savedBounds) {
+      await waitForBridgeState(dashboard.widgetVisible, visible => visible, '재실행한 위젯이 표시되어야 합니다.');
+      await verifyWidgetSize(dashboard, 152, 116);
+      assert.deepEqual(await dashboard.widgetBounds(), savedBounds, '다시 실행하면 위젯 위치를 복원합니다.');
+    }
     page = dashboard.page;
     await row(working).click();
-    await page.locator('#session-detail').getByText('응답 종료 신호 · 현재 진행 여부 미확인', { exact: true }).waitFor();
+    await page.locator('#session-detail').getByRole('note').getByText('응답 종료 신호', { exact: true }).waitFor();
     assert.equal((await ids())[0], working.id);
     await page.getByLabel('세션 필터').getByRole('radio', { name: '작업 중', exact: true }).click();
-    await page.getByRole('heading', { name: '필터에 맞는 세션이 없습니다' }).waitFor();
+    await page.getByRole('heading', { name: '필터에 맞는 세션이 없어요' }).waitFor();
     await page.getByRole('button', { name: '전체 보기', exact: true }).click();
     await row(working).waitFor();
     await page.getByRole('button', { name: '설정', exact: true }).click();
     await page.getByRole('radio', { name: '캐릭터형', checked: true, exact: true }).waitFor();
+    await page.getByRole('radio', { name: '다크', checked: true, exact: true }).waitFor();
+    await verifyThemeApplied(dashboard, 'dark');
     await dashboard.widget.waitForFunction(src =>
       document.querySelector('.widget-pet-image')?.getAttribute('src') === src &&
       document.querySelector('[data-widget-mode="character"]')?.dataset.reaction === 'idle', importedCharacter);
     await page.getByRole('switch', { name: '전체 알림 일시 정지', checked: true }).waitFor({ state: 'attached' });
-    await summaryIndicator(page, '알림 일시 정지 켬').waitFor();
+    await summaryIndicator(page, '알림 일시 정지 중').waitFor();
     assert.equal(await page.getByRole('switch', { name: '응답 종료 신호', exact: true }).isChecked(), false);
     assert.equal(await page.getByRole('switch', { name: '알림 상세 요약', exact: true }).isChecked(), true);
     stage = '세션별 요약·상세 분리와 보관 한도 표시';
     await verifyRetainedDetail(page, connection, working);
     stage = '같은 ID를 가진 Codex·Claude Code 세션의 도구 필터와 상세';
-    await verifyToolFilter(page, connection, working);
+    await verifyToolFilter(dashboard, connection, working);
+    stage = '사이드바 마지막 수신 상대 시간과 정확한 시각';
+    await verifySidebarTime(page, connection, working);
     if (!rendererOnly) {
-      stage = '전용 프로필에서 앱 자체 수집기 시작·종료와 두 번째 실행';
+      stage = '위젯을 닫은 뒤 재시작';
+      await dashboard.closeWidget();
+      await waitForBridgeState(dashboard.widgetVisible, visible => !visible, '닫은 위젯은 숨겨져야 합니다.');
+      stage = '로그인 인수로 시작 시 숨긴 창·위젯, 수집기 및 수동 재실행';
       await dashboard.close();
       dashboard = null;
       const ownedConnection = join(directory, '앱 소유', 'connection.json');
-      dashboard = await launch(ownedConnection, profile);
-      await dashboard.page.getByRole('heading', { name: '연결된 세션이 없습니다' }).waitFor();
-      const owner = JSON.parse(await readFile(ownedConnection, 'utf8'));
-      assert.equal(owner.pid, dashboard.pid, '앱 프로세스가 이 연결 파일을 소유합니다.');
+      dashboard = await launchElectron(ownedConnection, profile, { atLogin: true });
+      await waitForBridgeState(
+        () => readFile(ownedConnection, 'utf8').then(JSON.parse).catch(() => null),
+        value => value?.pid === dashboard.pid, '로그인 실행 시 앱 프로세스가 자체 수집기를 시작합니다.');
       await sendHook(ownedConnection, working, 'UserPromptSubmit', { turn_id: 'owned-turn' });
-      await dashboard.page.locator('#session-detail').getByText(working.id, { exact: true }).waitFor();
-      await dashboard.closeWindow();
+      assert.equal(await dashboard.widgetVisible(), false, '사용자가 숨긴 위젯을 로그인 때 열지 않습니다.');
+      assert.equal(await dashboard.dashboardVisible(), false, '로그인 실행 시 대시보드를 숨깁니다.');
       await dashboard.reopenWindow();
+      await dashboard.page.locator('#session-detail').getByText(working.id, { exact: true }).waitFor();
+      stage = '설정에서 숨긴 위젯을 주 모니터로 복구';
+      await dashboard.page.getByRole('button', { name: '설정', exact: true }).click();
+      const showWidget = dashboard.page.getByRole('button', { name: '주 화면에 위젯 표시', exact: true });
+      await showWidget.waitFor();
+      assert.equal(await dashboard.widgetVisible(), false, '재실행하거나 설정을 열어도 사용자가 숨긴 위젯은 숨김 상태를 유지합니다.');
+      await showWidget.click();
+      await verifyWidgetOnPrimary(dashboard);
+      await verifyWidgetSize(dashboard, 152, 116);
       await dashboard.close();
       dashboard = null;
       await assert.rejects(stat(ownedConnection), { code: 'ENOENT' });
@@ -718,17 +1236,21 @@ async function verify() {
       const damaged = '{"paused":true,';
       await writeFile(settingsFile, damaged);
       dashboard = await launch(connection, profile);
-      await summaryIndicator(dashboard.page, '알림 일시 정지 미확인').waitFor();
+      await summaryIndicator(dashboard.page, '알림 설정 미확인').waitFor();
       await dashboard.page.getByRole('button', { name: '설정', exact: true }).click();
-      await dashboard.page.getByText('설정을 읽지 못했습니다.', { exact: true }).waitFor();
+      await dashboard.page.getByText('설정을 불러오지 못했어요.', { exact: true }).waitFor();
       assert.equal(await dashboard.widgetVisible(), false);
       assert.equal(await readFile(settingsFile, 'utf8'), damaged);
       await writeFile(settingsFile, saved);
       await dashboard.page.getByRole('button', { name: '설정 다시 읽기' }).click();
       await dashboard.page.getByRole('switch', { name: '전체 알림 일시 정지', checked: true }).waitFor();
       assert.equal(await dashboard.widgetVisible(), false, '설정 재조회만으로 숨긴 위젯을 다시 표시하지 않습니다.');
+      await dashboard.close();
+      dashboard = null;
+      dashboard = await launch(connection, profile);
+      await verifyWidgetOnPrimary(dashboard);
     }
-    console.log(label + ' 통과 · 연결 복구, 위젯·세션 이동, 캐릭터 생성·가져오기·복원, 기본·미열람 반복 모션, 세션별 열람·동작 줄이기, 설정 저장 및 재실행, 단건 상세·보관 한도 표시');
+    console.log(label + ' 통과 · 연결 복구, 사이드바 애니메이션·레일 탐색·본문 유지, 위젯·세션 이동, 캐릭터 생성·가져오기·복원, 기본·미열람 반복 모션, 세션별 열람·동작 줄이기, 설정 저장 및 재실행, 단건 상세·보관 한도 표시');
   } catch (error) {
     console.error(label + ' 검증 실패 구간', stage);
     throw error;

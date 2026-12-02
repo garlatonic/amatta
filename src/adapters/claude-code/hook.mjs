@@ -17,16 +17,16 @@ export const claudeHookCapabilities = {
   toolId: 'claude-code', displayName: claudeDisplayName, channel: 'hook', adapterVersion: '0.1.0',
   validatedWith: { cliVersion: '2.1.332', environment: 'Windows PowerShell · --init-only 및 대화형 터미널 · 로컬 테스트 모델 응답' },
   features: {
-    sessionRegistration: { status: '일부 지원', detail: '프로젝트 로컬 Hook으로 세션 시작·종료를 실수신했습니다. 대화 재개와 강제 종료는 미검증입니다.' },
-    toolActivity: { status: '일부 지원', detail: '입력 제출과 MCP 도구 호출 전후를 실수신했습니다. 실패한 도구 호출은 합성 입력으로 검증했습니다.' },
+    sessionRegistration: { status: '일부 지원', detail: '프로젝트에 설치한 Hook으로 세션 시작과 종료를 확인했어요. 대화 재개와 강제 종료는 아직 확인하지 못했어요.' },
+    toolActivity: { status: '일부 지원', detail: '메시지 전송과 MCP 도구 실행의 시작과 끝을 터미널에서 확인했어요. 도구가 실패한 경우는 테스트용 데이터로 확인했어요.' },
     interrupt: { status: '미지원' },
-    stopSignal: { status: '지원', detail: '대화형 터미널의 응답 표시와 Stop을 대조했습니다. 현재 진행 여부와 작업 성공은 미확인입니다.' },
+    stopSignal: { status: '지원', detail: '터미널에 응답이 표시됐을 때 Stop 신호를 받았어요. 작업이 계속되는지, 성공했는지는 이 신호로 알 수 없어요.' },
     confirmedTurnEnd: { status: '미지원' },
     turnSuccess: { status: '미지원' },
-    approvalOccurrence: { status: '일부 지원', detail: 'MCP 도구의 일회 승인 카드와 PermissionRequest를 대조했습니다. 다른 승인 종류는 미검증입니다.' },
+    approvalOccurrence: { status: '일부 지원', detail: 'MCP 도구에서 일회 승인 카드가 떴을 때 PermissionRequest 신호를 받았어요. 다른 종류의 승인은 아직 확인하지 못했어요.' },
     approvalWait: { status: '미지원' },
-    requestResolution: { status: '미지원', detail: '승인 결정과 입력 응답을 개별 요청에 연결하지 않습니다.' },
-    inputRequest: { status: '일부 지원', detail: 'MCP 입력 폼을 취소하거나 제출한 두 턴에서 Elicitation을 실수신했습니다. URL 입력과 AskUserQuestion 화면은 미검증입니다.' },
+    requestResolution: { status: '미지원', detail: '각 승인·입력 요청이 처리됐는지는 알 수 없어요.' },
+    inputRequest: { status: '일부 지원', detail: 'MCP 입력 폼을 취소한 턴과 제출한 턴 모두 Elicitation 신호를 받았어요. URL 입력과 AskUserQuestion 화면은 아직 확인하지 못했어요.' },
   },
 };
 

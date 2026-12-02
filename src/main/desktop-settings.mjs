@@ -3,6 +3,7 @@ import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { readSmallJson } from './desktop-state.mjs';
+import { validWidgetPosition } from './widget-position.mjs';
 
 const defaults = Object.freeze({ paused: false, stop: true, approval: true, input: true, details: false });
 const storedDefaults = Object.freeze({ ...defaults, widgetVisible: true });
@@ -14,6 +15,10 @@ const maxAppearanceBytes = Math.ceil(maxPngBytes / 3) * 4 + 256;
 
 function validMode(mode) {
   return mode === 'simple' || mode === 'character';
+}
+
+function validTheme(theme) {
+  return theme === 'system' || theme === 'light' || theme === 'dark';
 }
 
 function validImage(image) {
@@ -132,6 +137,30 @@ export function createSettingsStore(file) {
     if (typeof visible !== 'boolean') throw new Error('위젯 표시 설정 값이 올바르지 않습니다.');
     return (await save({ widgetVisible: visible })).widgetVisible;
   }
+  async function showWidgetOnPrimary() {
+    await save({ widgetVisible: true, widgetPosition: null });
+  }
+  async function readTheme() {
+    await pending;
+    const { theme } = await load();
+    return validTheme(theme) ? theme : 'system';
+  }
+  async function writeTheme(theme) {
+    if (!validTheme(theme)) throw new Error('테마 설정 값이 올바르지 않습니다.');
+    return (await save({ theme })).theme;
+  }
+  async function readWidgetPosition() {
+    await pending;
+    const position = (await load()).widgetPosition;
+    if (!validWidgetPosition(position)) return null;
+    const { displayId, x, y } = position;
+    return { displayId, x, y };
+  }
+  async function writeWidgetPosition(position) {
+    if (!validWidgetPosition(position)) throw new Error('위젯 위치가 올바르지 않습니다.');
+    const { displayId, x, y } = position;
+    return (await save({ widgetPosition: { displayId, x, y } })).widgetPosition;
+  }
   async function readWidgetAppearance() {
     await pending;
     return loadAppearance();
@@ -149,5 +178,8 @@ export function createSettingsStore(file) {
       return next;
     });
   }
-  return { read, write, update: write, readWidgetVisible, writeWidgetVisible, readWidgetAppearance, writeWidgetAppearance };
+  return {
+    read, write, update: write, readWidgetVisible, writeWidgetVisible, showWidgetOnPrimary, readWidgetPosition, writeWidgetPosition,
+    readWidgetAppearance, writeWidgetAppearance, readTheme, writeTheme,
+  };
 }

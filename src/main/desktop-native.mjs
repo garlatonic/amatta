@@ -26,35 +26,56 @@ export function createSessionNavigation() {
   };
 }
 
-export function widgetSnapshot(snapshot) {
+export function widgetSnapshot(snapshot, now = Date.now()) {
   const connected = snapshot?.connection === 'connected';
   const sessions = connected ? snapshot.sessions : [];
   let sessionCount = 0;
+  let workingCount = 0;
+  let longWorking = false;
+  const olderApprovals = [];
+  let targetRequestType = null;
   let attentionCount = 0;
+  let requestCount = 0;
+  let approvalCount = 0;
+  let requestType = null;
   let target = null;
   let priority = -1;
   let time = -Infinity;
   for (const item of sessions) {
     const active = item.execution !== 'ended';
     const needsAttention = item.attention !== 'none';
+    const hasRequest = item.attention === 'approval' || item.attention === 'input';
     if (active) sessionCount++;
+    if (item.execution === 'working') {
+      workingCount++;
+      if (now - Date.parse(item.turnStartedAt ?? item.lastObservedAt) >= 5 * 60_000) longWorking = true;
+    }
+    if (item.attention === 'approval' && item.lastObservation?.kind === 'approval-signal' &&
+        now - Date.parse(item.lastObservation.receivedAt) >= 2 * 60_000) olderApprovals.push(sessionIdentity(item));
     if (needsAttention) attentionCount++;
+    if (hasRequest) {
+      requestCount++;
+      if (item.attention === 'approval') approvalCount++;
+      requestType = requestType === null || requestType === item.attention ? item.attention : 'mixed';
+    }
     if (!active && !needsAttention) continue;
-    const rank = Number(needsAttention);
+    const rank = hasRequest ? 2 : Number(needsAttention);
     const received = Date.parse(item.lastReceivedAt ?? item.lastObservedAt) || 0;
     if (rank > priority || (rank === priority && received > time)) {
       target = sessionIdentity(item);
+      targetRequestType = hasRequest ? item.attention : null;
       priority = rank;
       time = received;
     }
   }
-  return { connected, sessionCount, attentionCount, target };
+  return { connected, sessionCount, workingCount, attentionCount, requestCount, requestType, target,
+    targetRequestType, longWorking, olderApprovals, approvalCount };
 }
 
 export function widgetBounds({ x, y, width, height }, mode) {
   const character = mode === 'character';
-  const w = Math.min(width, character ? 100 : 320);
-  const h = Math.min(height, character ? 88 : 48);
+  const w = Math.min(width, character ? 152 : 320);
+  const h = Math.min(height, character ? 116 : 48);
   return { x: x + Math.floor((width - w) / 2), y: y + Math.min(8, height - h), width: w, height: h };
 }
 
@@ -73,11 +94,11 @@ export function createNativeControls({ Tray, Menu, Notification }, icon, actions
     if (disposed || !view) return;
     const { widget, paused, visible, feed } = view;
     const observed = widget.connected
-      ? `관측 중인 세션 ${widget.sessionCount}개 · 확인 필요 ${widget.attentionCount}개`
+      ? `세션 ${widget.sessionCount}개 · 확인 필요 ${widget.attentionCount}개`
       : '수집기 연결 확인 중';
-    let availability = '알림 감시 중';
-    if (feed === 'unsupported') availability = '알림 피드 미지원 · 수집기 업데이트 필요';
-    else if (feed !== 'connected') availability = '알림 피드 연결 확인 중';
+    let availability = '알림 수신 중';
+    if (feed === 'unsupported') availability = '알림 미지원 · 수집기를 업데이트하세요';
+    else if (feed !== 'connected') availability = '알림 연결 중';
     else if (!Notification.isSupported()) availability = '이 환경의 시스템 알림 미지원';
     else if (failed) availability = '시스템 알림 전송 실패';
     else if (paused === null) availability = '알림 설정 미확인';

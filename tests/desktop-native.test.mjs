@@ -39,7 +39,7 @@ test('캐릭터 프롬프트는 줄바꿈을 포함해 그대로 복사하고 �
 test('심플형과 캐릭터형 창은 크기를 바꿔도 작업 영역 상단 중앙에 놓인다', () => {
   const area = { x: -1600, y: 40, width: 1600, height: 900 };
   assert.deepEqual(widgetBounds(area, 'simple'), { x: -960, y: 48, width: 320, height: 48 });
-  assert.deepEqual(widgetBounds(area, 'character'), { x: -850, y: 48, width: 100, height: 88 });
+  assert.deepEqual(widgetBounds(area, 'character'), { x: -876, y: 48, width: 152, height: 116 });
   const small = { x: 15, y: 10, width: 80, height: 64 };
   assert.deepEqual(widgetBounds(small, 'character'), small);
 });
@@ -66,13 +66,57 @@ test('위젯은 종료된 세션을 관측 수에서 빼고 확인 필요 세션
     observation(approval, 'approval', 'unknown', 1),
   ];
   assert.deepEqual(widgetSnapshot({ connection: 'connected', sessions }), {
-    connected: true, sessionCount: 2, attentionCount: 1, target: approval,
+    connected: true, sessionCount: 2, workingCount: 1, attentionCount: 1, requestCount: 1, requestType: 'approval', target: approval,
+    olderApprovals: [], targetRequestType: 'approval', longWorking: false, approvalCount: 1,
   });
   assert.equal(widgetSnapshot({ connection: 'connected', sessions: [sessions[1]] }).target, null);
   assert.equal(widgetSnapshot({ connection: 'unavailable' }).connected, false);
   assert.equal(isSessionIdentity(approval), true);
   assert.equal(isSessionIdentity({ ...approval, path: 'local' }), false);
   assert.equal(isSessionIdentity({ ...approval, nativeSessionId: '' }), false);
+});
+
+test('종료 신호는 확인 필요 세션에 포함하고 펫의 요청 개수에서는 제외한다', () => {
+  const review = { ...ended, execution: 'unknown', attention: 'review', lastReceivedAt: '2026-12-01T10:01:00Z' };
+  const snapshot = sessions => widgetSnapshot({ connection: 'connected', sessions });
+  assert.equal(snapshot([review]).requestCount, 0);
+  assert.equal(snapshot([review]).requestType, null);
+  for (const attention of ['approval', 'input']) {
+    const request = { ...approval, execution: 'unknown', attention, lastReceivedAt: '2026-12-01T10:00:00Z' };
+    const mixed = snapshot([request, review]);
+    assert.equal(mixed.attentionCount, 2);
+    assert.equal(mixed.requestCount, 1);
+    assert.equal(mixed.requestType, attention);
+    assert.deepEqual(mixed.target, approval);
+  }
+});
+
+test('요청 세션을 합산할 때 단일 종류와 승인·입력이 섞인 경우를 구분한다', () => {
+  const snapshot = sessions => widgetSnapshot({ connection: 'connected', sessions });
+  for (const attention of ['approval', 'input']) {
+    const first = { ...approval, execution: 'unknown', attention };
+    const second = { ...first, ...working };
+    const third = { ...first, ...ended, attention: attention === 'approval' ? 'input' : 'approval' };
+    const oneType = snapshot([first, second]);
+    assert.equal(oneType.requestType, attention);
+    assert.equal(oneType.requestCount, 2);
+    const mixed = snapshot([first, third, second]);
+    assert.equal(mixed.requestType, 'mixed');
+    assert.equal(mixed.requestCount, 3);
+  }
+});
+
+test('위젯은 장시간 작업도 마지막 실행 상태에 따라 세고 연결이 끊기면 표시를 비운다', () => {
+  const session = { ...working, execution: 'working', freshness: 'recent', attention: 'none' };
+  const sessions = [
+    session, { ...session, nativeSessionId: 'long-running', freshness: 'stale' },
+    { ...session, nativeSessionId: 'stopped', execution: 'unknown' },
+    { ...session, nativeSessionId: 'interrupted', execution: 'interrupted' },
+    { ...session, nativeSessionId: 'ended', execution: 'ended' },
+  ];
+  assert.equal(widgetSnapshot({ connection: 'connected', sessions }).workingCount, 2);
+  assert.equal(widgetSnapshot({ connection: 'connected', sessions: [] }).workingCount, 0);
+  assert.equal(widgetSnapshot({ connection: 'unavailable', sessions }).workingCount, 0);
 });
 
 test('트레이 메뉴는 감시·알림 상태를 표시하고 네이티브 알림 클릭은 원래 세션을 연다', async () => {

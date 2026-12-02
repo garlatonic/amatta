@@ -1,4 +1,5 @@
 import { isSessionIdentity } from './desktop-native.mjs';
+import { sameSession } from '../domain/observation.mjs';
 
 function sessionKey({ toolId, sessionNamespace, nativeSessionId }) {
   return JSON.stringify([toolId, sessionNamespace, nativeSessionId]);
@@ -48,20 +49,20 @@ export function createWidgetReminders() {
     for (const { identity, notices } of sessions.values()) {
       for (const { type, id } of notices.values()) {
         if (type === 'stop') {
-          if (!newestStop || id > newestStop.id) newestStop = { id, identity };
+          if (!newestStop || id > newestStop.id) newestStop = { id, identity, type };
         } else if (!newestRequest || id > newestRequest.id) {
-          newestRequest = { id, identity };
+          newestRequest = { id, identity, type };
         }
       }
     }
-    if (newestRequest) return { identity: newestRequest.identity, reaction: 'request' };
-    return newestStop ? { identity: newestStop.identity, reaction: 'stop' } : null;
+    const chosen = newestRequest ?? newestStop;
+    return chosen ? { identity: chosen.identity, reaction: chosen.type === 'stop' ? 'stop' : 'request', noticeType: chosen.type } : null;
   }
 
   function receipts() {
     const result = [];
     for (const { identity, notices } of sessions.values()) {
-      for (const { id, sequence } of notices.values()) result.push({ identity, id, sequence, runId });
+      for (const { id, type, sequence } of notices.values()) result.push({ identity, id, type, sequence, runId });
     }
     return result;
   }
@@ -100,15 +101,35 @@ export function createWidgetReminders() {
 
 export function widgetWithReminder(summary, appearance, reminders) {
   const active = appearance.mode === 'character' ? reminders.active() : null;
-  return { ...summary, appearance, target: active?.identity ?? summary.target, reaction: active?.reaction ?? null };
+  const { longWorking, olderApprovals = [], targetRequestType, ...counts } = summary;
+  const target = active?.identity ?? summary.target;
+  const type = active?.noticeType ?? targetRequestType;
+  let pose = 'idle';
+  if (!summary.connected) pose = 'error';
+  else if (type === 'approval') pose = olderApprovals.some(id => target && sameSession(id, target)) ? 'sulking' : 'approval';
+  else if (type === 'input') pose = 'input';
+  else if (type === 'stop') pose = 'stop';
+  else if (summary.workingCount > 0) pose = longWorking ? 'sleepy' : 'working';
+  return { ...counts, appearance, target, pose,
+    reaction: active?.reaction ?? null, noticeType: active?.noticeType ?? null };
+}
+
+function requestNoLongerCurrent(session, receipt) {
+  if (receipt.type === 'stop' || !session.lastObservation ||
+      session.lastObservation.sequence <= receipt.sequence) return false;
+  if (session.attention === receipt.type) return false;
+  // A confirmed approval takes precedence over input in the session summary.
+  // It cannot tell us whether an input request is still waiting as well.
+  return !(receipt.type === 'input' && session.attention === 'approval' && session.waiting === 'confirmed');
 }
 
 export function pruneWidgetReminders(state, captured, reminders) {
   if (state.connection !== 'connected' || !captured.length) return;
-  const sessions = new Set(state.sessions.map(sessionKey));
-  for (const { identity, id, runId } of captured) {
-    if (!sessions.has(sessionKey(identity)) || state.runId !== runId) {
-      reminders.acknowledge(identity, [id]);
+  const sessions = new Map(state.sessions.map(session => [sessionKey(session), session]));
+  for (const receipt of captured) {
+    const session = sessions.get(sessionKey(receipt.identity));
+    if (!session || state.runId !== receipt.runId || requestNoLongerCurrent(session, receipt)) {
+      reminders.acknowledge(receipt.identity, [receipt.id]);
     }
   }
 }

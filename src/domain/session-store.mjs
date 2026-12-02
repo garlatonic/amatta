@@ -246,6 +246,7 @@ function summary(session, now, staleAfterMs) {
     toolId: session.toolId, sessionNamespace: session.sessionNamespace,
     nativeSessionId: session.nativeSessionId, projectRef: session.project?.ref,
     channels: [...session.channels], currentTurnId: session.current?.nativeTurnId ?? null,
+    turnStartedAt: session.current?.prompt?.receivedAt,
     execution: session.execution, ...scopeAttention(session.current, last),
     freshness, lastObservedAt, lastReceivedAt: session.lastReceivedAt, lastObservation: last,
     revision: session.revision, historyTruncated: session.historyTruncated,

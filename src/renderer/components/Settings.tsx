@@ -7,19 +7,21 @@ import { Switch } from '@/components/ui/switch';
 import type { DesktopState, NotificationSettings } from '../types';
 import { CapabilityAccordion } from './SessionDetail';
 import WidgetAppearanceSettings from './WidgetAppearanceSettings';
+import ThemeSettings from './ThemeSettings';
+import LoginStartSetting from './LoginStartSetting';
 
 const controls: { key: keyof NotificationSettings; label: string; description?: string }[] = [
   { key: 'paused', label: '전체 알림 일시 정지' },
   { key: 'stop', label: '응답 종료 신호' },
   { key: 'approval', label: '승인 요청' },
-  { key: 'input', label: '입력 요청', description: '현재 수집기에서 입력 요청 감지는 미지원입니다.' },
-  { key: 'details', label: '알림 상세 요약', description: '도구 이름과 턴 ID가 수집되면 알림 본문에 함께 표시합니다.' },
+  { key: 'input', label: '입력 요청', description: '현재 수집기는 입력 요청을 감지할 수 없어요.' },
+  { key: 'details', label: '알림 상세 요약', description: '도구 이름과 턴 ID 포함' },
 ];
 
 const feedStatus = {
-  connected: '실시간 알림이 연결되었습니다. 배너 표시는 Windows 알림 설정에 따릅니다.',
-  unsupported: '현재 수집기는 실시간 알림을 지원하지 않습니다. 알림을 받으려면 수집기를 업데이트하세요.',
-  unavailable: '실시간 알림 연결을 기다리는 중입니다.',
+  connected: '실시간 알림 연결됨',
+  unsupported: '실시간 알림을 받으려면 수집기를 업데이트하세요.',
+  unavailable: '실시간 알림 연결 대기 중',
 };
 
 type SettingsProps = {
@@ -37,6 +39,8 @@ export default function Settings({ state, settings, busy, error, onRetry, onChan
   return <section aria-labelledby="settings-title">
     <h1 id="settings-title" className="text-3xl leading-tight font-semibold tracking-tight">설정</h1>
 
+    <LoginStartSetting />
+    <ThemeSettings />
     <WidgetAppearanceSettings />
     <Separator className="my-7" />
     <section aria-labelledby="notifications-heading">
@@ -44,7 +48,7 @@ export default function Settings({ state, settings, busy, error, onRetry, onChan
       <Alert role="note" className="mt-3 border-border bg-muted/40">
         <Info aria-hidden="true" />
         <AlertDescription>
-          {state?.notificationFeed ? feedStatus[state.notificationFeed] : '실시간 알림 연결 상태를 확인 중입니다.'}
+          {state?.notificationFeed ? feedStatus[state.notificationFeed] : '실시간 알림 연결 확인 중…'}
         </AlertDescription>
       </Alert>
       {error && <Alert variant="destructive" className="mt-3">
@@ -66,16 +70,15 @@ export default function Settings({ state, settings, busy, error, onRetry, onChan
           <Switch id={id} checked={settings[key]} disabled={busy} aria-describedby={descriptionId}
             onCheckedChange={checked => onChange({ [key]: checked })} />
         </div>;
-      })}</div> : !error && <p role="status" className="mt-4 text-sm text-muted-foreground">설정을 읽는 중입니다.</p>}
+      })}</div> : !error && <p role="status" className="mt-4 text-sm text-muted-foreground">설정을 불러오는 중…</p>}
     </section>
 
     <Separator className="my-7" />
     <section aria-labelledby="collector-heading">
       <h2 id="collector-heading" className="text-lg font-semibold">수집기 연동</h2>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">
-        수집기와 프로젝트 Hook에 같은 연결 파일을 지정하세요. 각 CLI의{' '}
-        <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">/hooks</code>에서
-        등록된 Amatta 전달 명령을 확인할 수 있습니다.
+        CLI의 <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">/hooks</code>에서
+        Amatta 등록 여부를 확인하세요. 별도 수집기를 쓰면 프로젝트 Hook에도 같은 연결 파일을 지정하세요.
       </p>
       {state?.connection === 'connected' ? <div className="mt-3 border-t border-border">
         <ul className="divide-y divide-border" aria-label="도구별 수신 기록">
@@ -83,13 +86,13 @@ export default function Settings({ state, settings, busy, error, onRetry, onChan
             const count = state.sessions.filter(s => s.toolId === cap.toolId && s.channels.includes(cap.channel)).length;
             return <li key={cap.toolId + '/' + cap.channel} className="flex justify-between gap-3 py-2 text-sm">
               <span>{cap.displayName ?? cap.toolId}</span>
-              <span className="text-muted-foreground">{count ? '수신한 세션 ' + count + '개' : '보관된 수신 기록 없음'}</span>
+              <span className="text-muted-foreground">{count ? '세션 ' + count + '개' : '세션 기록 없음'}</span>
             </li>;
           })}
         </ul>
         <CapabilityAccordion capabilities={state.capabilities} />
       </div> : <p className="mt-3 text-sm text-muted-foreground">
-        {state?.message ?? '연결을 확인하면 감지 지원 범위를 표시합니다.'}
+        {state?.message ?? '수집기 연결 확인 중…'}
       </p>}
     </section>
   </section>;

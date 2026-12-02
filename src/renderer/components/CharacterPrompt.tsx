@@ -33,7 +33,7 @@ export default function CharacterPrompt() {
       <AccordionTrigger>이미지 생성 프롬프트</AccordionTrigger>
       <AccordionContent className="space-y-4">
         <p className="text-sm leading-6 text-muted-foreground">
-          프롬프트를 이미지 생성 도구에 붙여 넣으세요. 완성된 PNG는 위의 <strong className="font-medium text-foreground">이미지 가져오기</strong>로 적용하세요.
+          프롬프트를 이미지 생성 도구에 붙여 넣고, 완성된 PNG를 <strong className="font-medium text-foreground">이미지 가져오기</strong>에서 선택하세요.
         </p>
         <div className="space-y-2">
           <Label htmlFor="character-description">캐릭터 설명</Label>
@@ -52,10 +52,10 @@ export default function CharacterPrompt() {
             <Copy aria-hidden="true" />프롬프트 복사
           </Button>
           {copyState === 'failed' && <span role="alert" className="text-xs text-destructive">
-            복사하지 못했습니다. 위 프롬프트를 선택해 직접 복사하세요.
+            복사하지 못했어요. 위 프롬프트를 직접 복사하세요.
           </span>}
           <span role="status" className="text-xs text-muted-foreground">
-            {copyState === 'copied' ? '프롬프트를 복사했습니다.' : ''}
+            {copyState === 'copied' ? '복사됨' : ''}
           </span>
         </div>
       </AccordionContent>

@@ -20,16 +20,16 @@ export const codexHookCapabilities = {
   adapterVersion: '0.1.0',
   validatedWith: { cliVersion: '0.172.0', environment: 'Windows PowerShell' },
   features: {
-    sessionRegistration: { status: '일부 지원', detail: '같은 경로의 두 세션을 구분하고 재개 시 기존 세션 ID를 확인. 정상·강제 종료 구분은 미검증.' },
-    toolActivity: { status: '지원', detail: '입력 제출과 도구 호출 시작·종료 관측.' },
-    interrupt: { status: '지원', detail: '대화형 터미널에서 작업 중 Esc를 눌렀을 때 같은 턴의 중단 신호를 관측.' },
+    sessionRegistration: { status: '일부 지원', detail: '같은 폴더의 두 세션과 서로 다른 세 프로젝트의 동시 세션을 구분해요. 세 터미널을 닫은 뒤 각각 세션 종료 신호를 확인했어요. 강제 종료만으로는 종료를 판정할 수 없어요.' },
+    toolActivity: { status: '지원', detail: '메시지를 보낼 때, 도구 실행이 시작되거나 끝날 때 신호를 받아요.' },
+    interrupt: { status: '지원', detail: '터미널에서 Esc로 작업을 중단했을 때 해당 턴의 중단 신호를 확인했어요.' },
     stopSignal: { status: '지원' },
     confirmedTurnEnd: { status: '미지원' },
     turnSuccess: { status: '미지원' },
-    approvalOccurrence: { status: '일부 지원', detail: '파일 생성 명령의 승인 카드 1건 대조. 파일 패치·별도 추가 권한은 미검증.' },
+    approvalOccurrence: { status: '일부 지원', detail: '파일 생성 명령에서 승인 카드가 뜰 때 요청 신호를 한 번 확인했어요. 파일 패치와 추가 권한 요청은 아직 확인하지 못했어요.' },
     approvalWait: { status: '미지원' },
     requestResolution: { status: '미지원' },
-    inputRequest: { status: '미지원', detail: 'Plan 선택형 질문에서는 도구 호출 시작·종료만 관측.' },
+    inputRequest: { status: '미지원', detail: 'Plan 모드의 선택형 질문에서는 도구 실행의 시작과 끝만 확인할 수 있어요.' },
   },
 };
 

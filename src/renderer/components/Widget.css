@@ -189,6 +189,9 @@ html[data-view="widget"] #root {
   .widget-pet-sprite[data-frames="fox"] .widget-pet-image {
     animation: fox-cycle var(--cycle, 4000ms) steps(4, end) infinite;
   }
+  .widget-pet-sprite[data-frames="fox"][data-pose="idle"] .widget-pet-image {
+    animation: fox-blink 4s step-end infinite;
+  }
   .widget-pet-sprite[data-frames="fox"]:is([data-pose="approval"], [data-pose="input"], [data-pose="stop"], [data-pose="sulking"]) .widget-pet-image {
     animation-name: fox-gesture;
     animation-timing-function: steps(3, end);
@@ -229,6 +232,12 @@ html[data-view="widget"] #root {
 @keyframes fox-cycle {
   from { left: 0; }
   to { left: -400%; }
+}
+@keyframes fox-blink {
+  0%, 97%, 100% { left: 0; }
+  88% { left: -100%; }
+  91% { left: -200%; }
+  94% { left: -300%; }
 }
 @keyframes fox-gesture {
   0% { left: 0; }

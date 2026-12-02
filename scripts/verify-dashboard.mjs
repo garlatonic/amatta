@@ -360,14 +360,15 @@ async function verifyMotionCycle(widget, pose, duration) {
     const animation = document.querySelector(selector)?.getAnimations()[0];
     return animation?.effect.getComputedTiming().currentIteration >= 1;
   }, selector, { timeout: duration + 6500, polling: 80 }).catch(async error => {
-    const observed = await widget.evaluate(() => {
+    const observed = await widget.evaluate(selector => {
       const pet = document.querySelector('[data-widget-mode]');
-      const sprite = pet?.querySelector('.widget-pet-sprite');
+      const sprite = document.querySelector(selector)?.parentElement ?? document.querySelector('.widget-pet-sprite');
       const animation = sprite?.querySelector('img').getAnimations()[0];
       return { visibility: document.visibilityState, focused: document.hasFocus(), reaction: pet?.dataset.reaction,
+        pose: sprite?.dataset.pose, reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
         frames: sprite?.dataset.frames, playback: animation?.playState, time: animation?.currentTime,
         iteration: animation?.effect?.getComputedTiming().currentIteration };
-    });
+    }, selector);
     throw new Error('위젯 반복 확인 실패 · ' + pose + ' · ' + JSON.stringify(observed), { cause: error });
   });
   const cycle = await widget.locator(selector).evaluate(image => {
@@ -717,6 +718,9 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   });
   const builtin = await petImage.getAttribute('src');
   await verifyFrameArtwork(petImage);
+  // The sidebar test restores the OS preference. CI can have reduced motion enabled.
+  await page.bringToFront();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   for (const [pose, duration] of [['input', 2680], ['error', 2400], ['sleepy', 3200], ['sulking', 4200]]) {
     await page.getByLabel('동작 미리보기').selectOption(pose);
     await verifyMotionCycle(page, pose, duration);

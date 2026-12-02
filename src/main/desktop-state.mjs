@@ -90,6 +90,7 @@ const request = fields({
 const summaryFields = {
   ...scopeFields, toolId: sessionIdPart, sessionNamespace: sessionIdPart, nativeSessionId: sessionIdPart,
   channels: list(string), currentTurnId: nullable(string), statusText: string,
+  turnStartedAt: optional(date),
   freshness: oneOf('recent', 'stale', 'unverified'), lastObservedAt: nullable(date),
   lastReceivedAt: nullable(date), lastObservation: nullable(observation),
   projectRef: optional(string), projectPath: optional(value => string(value).replaceAll('\\', '/')),

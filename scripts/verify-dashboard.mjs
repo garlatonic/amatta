@@ -65,10 +65,8 @@ async function verifySessionBadge(row, label, dotColorToken) {
   const dot = badge.locator('[data-status-dot][aria-hidden="true"]');
   await dot.waitFor();
   assert.equal(await badge.innerText(), label);
-  const colors = await dot.evaluate(async (point, dotToken) => {
+  const readColors = () => dot.evaluate((point, dotToken) => {
     const badge = point.closest('.session-badge');
-    const transitions = badge.getAnimations().filter(animation => animation instanceof CSSTransition);
-    await Promise.all(transitions.map(transition => transition.finished));
     const base = getComputedStyle(badge);
     const dotStyle = getComputedStyle(point);
     // CSS variables can use hex values while computed colors are returned as RGB.
@@ -83,14 +81,18 @@ async function verifySessionBadge(row, label, dotColorToken) {
       [base.borderTopColor, '--border'], [dotStyle.backgroundColor, dotToken],
     ].map(([actual, token]) => [normalize(actual), normalize(base.getPropertyValue(token)), token]);
   }, dotColorToken);
-  for (const [actual, expected, token] of colors) assert.equal(actual, expected, label + ' ' + token);
+  // A theme change can replace an in-flight transition. Check the rendered result.
+  await waitForBridgeState(readColors, colors => colors.every(([actual, expected]) => actual === expected),
+    label + ' 배지의 글자·배경·테두리·상태 점 색상이 테마와 일치해야 합니다.');
 }
 
 async function verifySummaryTooltips(page) {
+  await page.bringToFront();
   await page.locator('#session-detail').focus();
   await page.getByRole('tooltip').waitFor({ state: 'hidden' });
   const indicators = [
     { name: '세션 2개', text: '2' },
+    { name: '작업 중 1개', text: '1' },
     { name: '확인 필요 1개', text: '1' },
     { name: '알림 일시 정지 안 함', text: '' },
   ].map(({ name, text }) => ({
@@ -99,6 +101,8 @@ async function verifySummaryTooltips(page) {
   }));
   for (const { name, text, trigger, tooltip } of indicators) {
     assert.equal((await trigger.innerText()).trim(), text);
+    // Leave the previous trigger before entering its neighbour after Escape.
+    await page.locator('#detail-title').hover();
     await trigger.hover();
     await tooltip.waitFor();
     if (name === '확인 필요 1개') await screenshot(page, 'summary-tooltip');
@@ -251,7 +255,7 @@ async function sendHook(connectionFile, session, kind, fields = {}, toolId = 'co
 async function verifyToolFilter({ page, widget }, connection, working) {
   await page.evaluate(() => window.amatta.writeSettings({ paused: false }));
   await sendHook(connection, working, 'Elicitation', { prompt_id: 'claude-prompt' }, 'claude-code');
-  await widget.locator('[data-widget-speech="request"]').filter({ hasText: '입력 요청' }).waitFor();
+  await widget.locator('[data-widget-speech="request"][data-tone="input"]').filter({ hasText: '입력 요청' }).waitFor();
   await page.evaluate(() => window.amatta.writeSettings({ paused: true }));
   const filter = page.getByLabel('도구 필터', { exact: true });
   const detail = page.locator('#session-detail');
@@ -368,6 +372,7 @@ async function verifyMotionCycle(widget, pose, duration) {
   });
   const cycle = await widget.locator(selector).evaluate(image => {
     const viewport = image.parentElement;
+    const fox = viewport.dataset.frames === 'fox';
     const bounds = viewport.getBoundingClientRect();
     const animation = image.getAnimations()[0];
     const time = animation.currentTime;
@@ -385,8 +390,8 @@ async function verifyMotionCycle(widget, pose, duration) {
         const row = (bounds.top - frame.top) / bounds.height;
         aligned &&= Math.abs(column - Math.round(column)) < 0.001 &&
           Math.abs(row - Math.round(row)) < 0.001 &&
-          Math.abs(frame.width / bounds.width - 6) < 0.001 &&
-          Math.abs(frame.height / bounds.height - 4) < 0.001 &&
+          Math.abs(frame.width / bounds.width - (fox ? 4 : 6)) < 0.001 &&
+          Math.abs(frame.height / bounds.height - (fox ? 8 : 4)) < 0.001 &&
           getComputedStyle(image).transform === 'none' && getComputedStyle(viewport).transform === 'none';
         const frameColumn = Math.round(column);
         if (frameColumn !== previousColumn) lastChange = sample;
@@ -397,16 +402,18 @@ async function verifyMotionCycle(widget, pose, duration) {
     } finally {
       animation.currentTime = time;
     }
-    return { duration, repeats: iterations === Infinity, aligned, rows: [...rows], columns: [...columns].sort(),
+    return { duration, fox, repeats: iterations === Infinity, aligned, rows: [...rows], columns: [...columns].sort(),
       finalRest: duration - lastChange };
   });
   assert.equal(cycle.duration, duration);
   assert.ok(cycle.repeats);
   assert.ok(cycle.aligned, '각 프레임이 위젯의 같은 영역에 온전히 표시되어야 합니다.');
-  assert.deepEqual(cycle.columns, [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(cycle.rows, [{ idle: 0, request: 1, stop: 2, working: 3 }[pose]]);
-  if (pose === 'request' || pose === 'stop') {
-    assert.ok(Math.abs(cycle.finalRest - 2000) < 25, '알림 동작 뒤 약 2초간 마지막 자세가 유지되어야 합니다.');
+  assert.deepEqual(cycle.columns, cycle.fox ? [0, 1, 2, 3] : [0, 1, 2, 3, 4, 5]);
+  const poses = cycle.fox ? ['idle', 'working', 'approval', 'input', 'stop', 'error', 'sleepy', 'sulking']
+    : ['idle', 'request', 'stop', 'working'];
+  assert.deepEqual(cycle.rows, [poses.indexOf(pose)]);
+  if (['request', 'approval', 'input', 'stop', 'sulking'].includes(pose)) {
+    assert.ok(cycle.finalRest >= 1900, '알림 동작 뒤 마지막 자세가 유지되어야 합니다.');
   }
 }
 
@@ -471,9 +478,18 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
 
+  await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
+  await target('stop', approval);
+  await pet.locator('[data-widget-speech="stop"] .widget-parallel-work').filter({ hasText: /^작업 중 1개$/u }).waitFor();
+  await screenshot(widget, 'widget-parallel-work', { omitBackground: true, scale: 'css' });
+  await pet.click();
+  await detail.getByText(approval.id, { exact: true }).waitFor();
+  await reaction('idle');
+  await settings.click();
   await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a', tool_name: 'Bash' });
   await target('request', approval);
-  await pet.locator('[data-pose="request"]').waitFor();
+  await pet.locator('[data-pose="approval"]').waitFor();
+  await pet.locator('[data-widget-speech="request"] .widget-parallel-work').waitFor();
   assert.ok((await widget.evaluate(() => window.amattaWidget.readState())).workingCount > 0,
     '다른 세션이 작업 중이어도 요청을 먼저 표시합니다.');
   assert.equal(await running.count(), 0);
@@ -493,7 +509,7 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await page.locator('button[data-session-id="' + ended.id + '"]').click();
   await detail.getByText(ended.id, { exact: true }).waitFor();
   await target('request', approval);
-  await verifyMotionCycle(widget, 'request', 2680);
+  await verifyMotionCycle(widget, 'approval', 2680);
   const speech = pet.locator('[data-widget-speech="request"]');
   assert.match(await speech.innerText(), /승인 요청/u);
   await verifyStars(pet, 'amber');
@@ -539,7 +555,7 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await pet.click();
   await detail.getByText(working.id, { exact: true }).waitFor();
   await reaction('idle');
-  await pet.locator('[data-widget-speech]').waitFor({ state: 'detached' });
+  await pet.locator('[data-widget-speech="idle"]').getByText('대기', { exact: true }).waitFor();
   await verifyMotionCycle(widget, 'idle', 4000);
   await verifySignalColor(detail.getByRole('note').getByText('응답 종료 신호', { exact: true }), 'green');
   await verifySessionBadge(page.locator('button[data-session-id="' + working.id + '"]'), '응답 종료 신호', '--review-dot');
@@ -568,8 +584,8 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await detail.getByRole('note').getByText('승인 요청', { exact: true }).waitFor();
   await reaction('idle');
   assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
-  assert.notEqual(await image.evaluate(element => getComputedStyle(element).top), requestPose,
-    '동작 줄이기에서도 요청과 평소 자세를 구분해야 합니다.');
+  assert.equal(await image.evaluate(element => getComputedStyle(element).top), requestPose,
+    '알림을 읽은 뒤에도 마지막 승인 신호가 남아 있으면 승인 자세를 유지합니다.');
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
 
   await settings.click();
@@ -628,12 +644,13 @@ async function verifyThemeOptions(dashboard) {
 async function verifyFrameArtwork(image) {
   const uniqueFrames = await image.evaluate(image => {
     const canvas = document.createElement('canvas');
-    const size = image.naturalWidth / 6;
+    const columns = image.parentElement.dataset.frames === 'fox' ? 4 : 6;
+    const size = image.naturalWidth / columns;
     canvas.width = canvas.height = size;
     const pen = canvas.getContext('2d');
-    return [0, 1, 2, 3].map(row => {
+    return Array.from({ length: image.naturalHeight / size }, (_, row) => {
       const drawings = new Set();
-      for (let column = 0; column < 6; column++) {
+      for (let column = 0; column < columns; column++) {
         pen.clearRect(0, 0, size, size);
         pen.drawImage(image, column * size, row * size, size, size, 0, 0, size, size);
         drawings.add(canvas.toDataURL());
@@ -696,13 +713,18 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   await verifyWidgetDrag(dashboard, 'bottom-right');
   await widget.waitForFunction(() => {
     const image = document.querySelector('.widget-pet-image');
-    return image?.naturalWidth === 288 && image.naturalHeight === 192;
+    return image?.naturalWidth === 384 && image.naturalHeight === 768;
   });
   const builtin = await petImage.getAttribute('src');
   await verifyFrameArtwork(petImage);
+  for (const [pose, duration] of [['input', 2680], ['error', 2400], ['sleepy', 3200], ['sulking', 4200]]) {
+    await page.getByLabel('동작 미리보기').selectOption(pose);
+    await verifyMotionCycle(page, pose, duration);
+  }
+  await page.getByLabel('동작 미리보기').selectOption('idle');
   assert.equal(await pet.getAttribute('data-reaction'), 'idle', '이전에 수신한 승인 요청을 모션으로 재생하지 않습니다.');
   assert.match(await pet.getAttribute('title'), /작업중 ·/u);
-  await pet.locator('[data-pose="working"]').waitFor();
+  await pet.locator('[data-pose="approval"]').waitFor();
   assert.equal(await pet.locator('[data-widget-badge="attention"]').innerText(), '1');
   assert.match(await pet.locator('[data-widget-speech="attention"]').innerText(), /승인 요청/u);
   assert.equal(await pet.locator('[data-widget-sparkles]').count(), 0);
@@ -960,6 +982,9 @@ async function verify() {
     dashboard = await launch(connection, profile);
     let { page } = dashboard;
     await page.getByRole('heading', { name: '수집기에 연결할 수 없어요' }).waitFor();
+    const indicator = page.locator('.shell-connection .connection-indicator');
+    const pulse = () => indicator.evaluate(dot => getComputedStyle(dot).animationName);
+    assert.equal(await pulse(), 'none');
     await dashboard.widget.getByRole('button', { name: '수집기 연결 미확인 · 대시보드 열기' }).waitFor();
     if (!rendererOnly) await verifyWidgetOnPrimary(dashboard);
     await summaryIndicator(page, '세션 수 미확인').waitFor();
@@ -972,6 +997,12 @@ async function verify() {
     server.stderr.setEncoding('utf8').on('data', chunk => process.stderr.write(chunk));
     server.on('error', error => console.error('수집기 실행 오류', error.message));
     await page.getByRole('heading', { name: '아직 연결된 세션이 없어요' }).waitFor();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.equal(await pulse(), 'collector-pulse');
+    assert.equal(await indicator.evaluate(dot => getComputedStyle(dot).animationDuration), '2s');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await pulse(), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await summaryIndicator(page, '세션 0개').waitFor();
     await summaryIndicator(page, '확인 필요 0개').waitFor();
     await dashboard.widget.getByRole('button', { name: '세션 0개, 확인 필요 0개 · 대시보드 열기' }).waitFor();

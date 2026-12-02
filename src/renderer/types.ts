@@ -91,8 +91,10 @@ export interface WidgetAppearance {
 }
 
 export type WidgetReaction = 'request' | 'stop';
+export type PetPose = 'idle' | 'working' | 'approval' | 'input' | 'stop' | 'error' | 'sleepy' | 'sulking';
 
 export interface WidgetState {
+  pose: PetPose;
   noticeType?: 'approval' | 'input' | 'stop' | null;
   reaction: WidgetReaction | null;
   appearance: WidgetAppearance;
@@ -101,6 +103,7 @@ export interface WidgetState {
   workingCount: number;
   attentionCount: number;
   requestCount: number;
+  approvalCount: number;
   requestType: SessionRequest['type'] | 'mixed' | null;
   target: SessionIdentity | null;
 }

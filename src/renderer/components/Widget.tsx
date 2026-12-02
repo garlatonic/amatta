@@ -1,30 +1,37 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactElement } from 'react';
-import { ArrowUpRight, CircleAlert, Layers2, Terminal } from 'lucide-react';
+import { ArrowUpRight, Check, CircleAlert, ClipboardCheck, Cog, Ellipsis, Layers2, Pencil, Terminal, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { WidgetReaction, WidgetState } from '../types';
 import PetSprite from './PetSprite';
 import { attentionTextColor } from './display';
 
-function PetSpeech({ reaction, requestLabel, connected, requestCount, workingLabel, error }: {
+function PetSpeech({ reaction, requestLabel, connected, requestCount, reviewCount, workingCount, workingLabel, error }: {
   reaction: WidgetReaction | null;
   requestLabel: string;
   connected: boolean;
   requestCount: number;
+  reviewCount: number;
+  workingCount: number;
   workingLabel: ReactElement | null;
   error: string;
 }) {
-  const kind = error ? 'error' : !connected ? 'unknown' : reaction ?? (requestCount > 0 ? 'attention' : workingLabel ? 'working' : null);
-  if (!kind) return null;
+  const kind = error ? 'error' : !connected ? 'unknown' : reaction ?? (requestCount > 0 ? 'attention' : workingLabel ? 'working' : 'idle');
   const text = {
     request: requestLabel, stop: '응답 종료 신호', attention: requestLabel,
-    working: workingLabel, unknown: '연결 확인 중', error: '창을 열 수 없어요',
+    working: workingLabel, idle: '대기', unknown: '연결 확인 중', error: '창 열기 오류',
   };
   const sparkles = kind === 'request' ? 'amber' : kind === 'stop' ? 'green' : null;
-  return <span className="widget-pet-speech" data-widget-speech={kind} aria-hidden="true">
-    {text[kind]}
-    {(kind === 'attention' || kind === 'request') && requestCount > 0 && <b data-widget-badge="attention">
-      {requestCount > 99 ? '99+' : requestCount}
-    </b>}
+  const parallelWork = workingCount > 0 && ['attention', 'request', 'stop'].includes(kind);
+  const isRequest = kind === 'attention' || kind === 'request';
+  const tone = isRequest ? requestLabel === '입력 요청' ? 'input' : 'approval' : kind;
+  const Icon = { idle: Ellipsis, working: Cog, approval: ClipboardCheck, input: Pencil,
+    stop: Check, unknown: TriangleAlert, error: TriangleAlert, request: ClipboardCheck, attention: ClipboardCheck }[tone];
+  const count = isRequest ? requestCount : kind === 'stop' ? reviewCount : 0;
+  return <span className="widget-pet-speech" data-widget-speech={kind} data-tone={tone} data-parallel={parallelWork || undefined} aria-hidden="true">
+    <span className="widget-signal-line"><Icon className="widget-signal-icon" />{text[kind]}
+      {count > 0 && <b data-widget-badge={isRequest ? 'attention' : 'review'}>{count}</b>}
+    </span>
+    {parallelWork && <span className="widget-parallel-work">작업 중 {workingCount}개</span>}
     {sparkles && <span data-widget-sparkles={sparkles}>
       <i className="widget-pet-star" /><i className="widget-pet-star" /><i className="widget-pet-star" />
     </span>}
@@ -114,14 +121,19 @@ export default function Widget() {
     const { reaction } = state;
     const requestType = reaction === 'request' ? state.noticeType : state.requestType;
     const requestLabel = requestType === 'approval' ? '승인 요청' : requestType === 'input' ? '입력 요청' : '요청';
+    const count = requestType === 'approval' ? state.approvalCount
+      : requestType === 'input' ? state.requestCount - state.approvalCount : state.requestCount;
     const signal = reaction === 'stop' ? '응답 종료 신호'
       : reaction === 'request' || state.requestCount > 0 ? requestLabel : null;
     const description = signal ? signal + ' · ' + label : label;
+    // Existing user characters have a four-pose sheet and react to unread notices.
+    const customPose = reaction === 'request' ? 'approval' : reaction ?? (workingCount ? 'working' : 'idle');
     return <Button {...interactions} type="button" variant="ghost" className="widget-pet" data-widget-mode="character"
       data-reaction={reaction ?? 'idle'} aria-label={description} title={openError || description}>
-      <PetSpeech reaction={reaction} requestLabel={requestLabel} connected={connected} requestCount={state.requestCount}
-        workingLabel={workingLabel} error={openError} />
-      <PetSprite image={state.appearance.image} pose={connected && !openError ? reaction ?? (workingLabel ? 'working' : 'idle') : 'idle'} />
+      <PetSpeech reaction={reaction} requestLabel={requestLabel} connected={connected} requestCount={count}
+        reviewCount={state.attentionCount - state.requestCount}
+        workingCount={workingCount} workingLabel={workingLabel} error={openError} />
+      <PetSprite image={state.appearance.image} pose={openError || !connected ? 'error' : state.appearance.image ? customPose : state.pose} />
       {openError && <span role="status" className="sr-only">{openError}</span>}
     </Button>;
   }

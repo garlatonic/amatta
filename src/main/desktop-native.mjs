@@ -26,13 +26,17 @@ export function createSessionNavigation() {
   };
 }
 
-export function widgetSnapshot(snapshot) {
+export function widgetSnapshot(snapshot, now = Date.now()) {
   const connected = snapshot?.connection === 'connected';
   const sessions = connected ? snapshot.sessions : [];
   let sessionCount = 0;
   let workingCount = 0;
+  let longWorking = false;
+  const olderApprovals = [];
+  let targetRequestType = null;
   let attentionCount = 0;
   let requestCount = 0;
+  let approvalCount = 0;
   let requestType = null;
   let target = null;
   let priority = -1;
@@ -42,10 +46,16 @@ export function widgetSnapshot(snapshot) {
     const needsAttention = item.attention !== 'none';
     const hasRequest = item.attention === 'approval' || item.attention === 'input';
     if (active) sessionCount++;
-    if (item.execution === 'working') workingCount++;
+    if (item.execution === 'working') {
+      workingCount++;
+      if (now - Date.parse(item.turnStartedAt ?? item.lastObservedAt) >= 5 * 60_000) longWorking = true;
+    }
+    if (item.attention === 'approval' && item.lastObservation?.kind === 'approval-signal' &&
+        now - Date.parse(item.lastObservation.receivedAt) >= 2 * 60_000) olderApprovals.push(sessionIdentity(item));
     if (needsAttention) attentionCount++;
     if (hasRequest) {
       requestCount++;
+      if (item.attention === 'approval') approvalCount++;
       requestType = requestType === null || requestType === item.attention ? item.attention : 'mixed';
     }
     if (!active && !needsAttention) continue;
@@ -53,11 +63,13 @@ export function widgetSnapshot(snapshot) {
     const received = Date.parse(item.lastReceivedAt ?? item.lastObservedAt) || 0;
     if (rank > priority || (rank === priority && received > time)) {
       target = sessionIdentity(item);
+      targetRequestType = hasRequest ? item.attention : null;
       priority = rank;
       time = received;
     }
   }
-  return { connected, sessionCount, workingCount, attentionCount, requestCount, requestType, target };
+  return { connected, sessionCount, workingCount, attentionCount, requestCount, requestType, target,
+    targetRequestType, longWorking, olderApprovals, approvalCount };
 }
 
 export function widgetBounds({ x, y, width, height }, mode) {

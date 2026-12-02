@@ -67,6 +67,7 @@ test('위젯은 종료된 세션을 관측 수에서 빼고 확인 필요 세션
   ];
   assert.deepEqual(widgetSnapshot({ connection: 'connected', sessions }), {
     connected: true, sessionCount: 2, workingCount: 1, attentionCount: 1, requestCount: 1, requestType: 'approval', target: approval,
+    olderApprovals: [], targetRequestType: 'approval', longWorking: false, approvalCount: 1,
   });
   assert.equal(widgetSnapshot({ connection: 'connected', sessions: [sessions[1]] }).target, null);
   assert.equal(widgetSnapshot({ connection: 'unavailable' }).connected, false);

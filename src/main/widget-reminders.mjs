@@ -1,4 +1,5 @@
 import { isSessionIdentity } from './desktop-native.mjs';
+import { sameSession } from '../domain/observation.mjs';
 
 function sessionKey({ toolId, sessionNamespace, nativeSessionId }) {
   return JSON.stringify([toolId, sessionNamespace, nativeSessionId]);
@@ -100,7 +101,16 @@ export function createWidgetReminders() {
 
 export function widgetWithReminder(summary, appearance, reminders) {
   const active = appearance.mode === 'character' ? reminders.active() : null;
-  return { ...summary, appearance, target: active?.identity ?? summary.target,
+  const { longWorking, olderApprovals = [], targetRequestType, ...counts } = summary;
+  const target = active?.identity ?? summary.target;
+  const type = active?.noticeType ?? targetRequestType;
+  let pose = 'idle';
+  if (!summary.connected) pose = 'error';
+  else if (type === 'approval') pose = olderApprovals.some(id => target && sameSession(id, target)) ? 'sulking' : 'approval';
+  else if (type === 'input') pose = 'input';
+  else if (type === 'stop') pose = 'stop';
+  else if (summary.workingCount > 0) pose = longWorking ? 'sleepy' : 'working';
+  return { ...counts, appearance, target, pose,
     reaction: active?.reaction ?? null, noticeType: active?.noticeType ?? null };
 }
 

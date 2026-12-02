@@ -1,11 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from '../src/main/widget-reminders.mjs';
+import { widgetSnapshot } from '../src/main/desktop-native.mjs';
 
 const a = { toolId: 'codex', sessionNamespace: 'hook', nativeSessionId: 'same' };
 const b = { ...a, sessionNamespace: 'other' };
 const enabled = { paused: false, approval: true, input: true, stop: true };
 const notice = (identity, type, sequence) => ({ identity, type, sequence });
+
+test('졸기와 등 돌리기는 해당 턴과 승인 신호의 경과 시간에만 반응한다', () => {
+  const started = Date.UTC(2026, 11, 2);
+  const at = ms => new Date(started + ms).toISOString();
+  const running = { ...a, attention: 'none', execution: 'working', turnStartedAt: at(0), lastObservedAt: at(295_000) };
+  const approval = { ...b, attention: 'approval', execution: 'unknown',
+    lastObservation: { kind: 'approval-signal', receivedAt: at(190_000) } };
+  const reminders = createWidgetReminders();
+  const inspect = (sessions, elapsed) => widgetWithReminder(
+    widgetSnapshot({ connection: 'connected', sessions }, started + elapsed), { mode: 'character' }, reminders);
+  assert.equal(inspect([running], 299_999).pose, 'working');
+  assert.equal(inspect([running], 300_000).pose, 'sleepy');
+  assert.equal(inspect([{ ...running, turnStartedAt: at(300_000) }], 301_000).pose, 'working');
+  assert.equal(inspect([running, approval], 309_999).pose, 'approval');
+  assert.equal(inspect([running, approval], 310_000).pose, 'sulking');
+  assert.equal(inspect([running, approval], 310_000).workingCount, 1);
+  reminders.record(notice(a, 'approval', 1), 'run');
+  assert.equal(inspect([running, approval], 310_000).pose, 'approval');
+  reminders.clear();
+  assert.equal(inspect([running, { ...approval, attention: 'none' }], 310_000).pose, 'sleepy');
+  assert.equal(inspect([], 310_000).pose, 'idle');
+});
 
 test('위젯은 요청을 우선하고 같은 우선순위에서 최신 세션으로 이동한다', () => {
   const reminders = createWidgetReminders();
@@ -18,7 +41,8 @@ test('위젯은 요청을 우선하고 같은 우선순위에서 최신 세션�
   const summary = { connected: true, sessionCount: 2, attentionCount: 1, target: a };
   for (const [mode, target, reaction, noticeType] of [['simple', a, null, null], ['character', b, 'request', 'input']]) {
     const appearance = { mode, image: null };
-    assert.deepEqual(widgetWithReminder(summary, appearance, reminders), { ...summary, appearance, target, reaction, noticeType });
+    assert.deepEqual(widgetWithReminder(summary, appearance, reminders), { ...summary, appearance, target, reaction, noticeType,
+      pose: mode === 'character' ? 'input' : 'idle' });
   }
   const batch = reminders.receipts();
   const seenA = batch.filter(item => item.identity === a).map(item => item.id);

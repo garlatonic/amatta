@@ -96,6 +96,7 @@ function SummaryIndicator({ icon: Icon, label, description, value, color = 'text
 function Summary({ state, settings }: { state: DesktopState | null; settings: NotificationSettings | null }) {
   const sessions = state?.connection === 'connected' ? state.sessions : null;
   const observed = sessions?.filter(session => session.execution !== 'ended').length;
+  const working = sessions?.filter(session => session.execution === 'working').length;
   const attention = sessions?.filter(needsAttention).length;
   const requests = sessions?.filter(session => session.attention === 'approval' || session.attention === 'input').length;
   const partial = state?.connection === 'connected' && state.sessionTrackingLimited;
@@ -104,6 +105,9 @@ function Summary({ state, settings }: { state: DesktopState | null; settings: No
     <SummaryIndicator icon={Layers2} value={observed ?? '—'}
       label={observed === undefined ? '세션 수 미확인' : '세션 ' + observed + '개'}
       description={partial ? '목록에 보관된 세션 기준' : '종료된 세션 제외'} />
+    <SummaryIndicator icon={Activity} value={working ?? '—'}
+      label={working === undefined ? '작업 중인 세션 수 미확인' : '작업 중 ' + working + '개'}
+      description="마지막 관측에서 작업 중인 세션" />
     <SummaryIndicator icon={CircleAlert} value={attention ?? '—'} color={attentionTextColor(attention ?? 0, requests ?? 0)}
       label={attention === undefined ? '확인할 세션 수 미확인' : '확인 필요 ' + attention + '개'}
       description={partial ? '목록에 보관된 세션 기준' : '승인 요청, 입력 요청, 응답 종료 신호가 있는 세션'} />

@@ -20,7 +20,7 @@ export const codexHookCapabilities = {
   adapterVersion: '0.1.0',
   validatedWith: { cliVersion: '0.172.0', environment: 'Windows PowerShell' },
   features: {
-    sessionRegistration: { status: '일부 지원', detail: '같은 폴더에서 연 두 세션을 구분해요. 대화를 다시 열면 기존 세션 ID를 유지해요. 정상 종료와 강제 종료를 구분할 수 있는지는 아직 확인하지 못했어요.' },
+    sessionRegistration: { status: '일부 지원', detail: '같은 폴더의 두 세션과 서로 다른 세 프로젝트의 동시 세션을 구분해요. 세 터미널을 닫은 뒤 각각 세션 종료 신호를 확인했어요. 강제 종료만으로는 종료를 판정할 수 없어요.' },
     toolActivity: { status: '지원', detail: '메시지를 보낼 때, 도구 실행이 시작되거나 끝날 때 신호를 받아요.' },
     interrupt: { status: '지원', detail: '터미널에서 Esc로 작업을 중단했을 때 해당 턴의 중단 신호를 확인했어요.' },
     stopSignal: { status: '지원' },

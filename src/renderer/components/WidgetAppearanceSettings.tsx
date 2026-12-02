@@ -3,14 +3,20 @@ import { Dice5, ImagePlus, MonitorUp, PanelTop, PawPrint, RefreshCw, RotateCcw }
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import PetSprite from './PetSprite';
-import type { WidgetAppearance } from '../types';
+import type { PetPose, WidgetAppearance } from '../types';
 import { generateCharacter, importCharacter } from './character-image';
 import CharacterPrompt from './CharacterPrompt';
+
+const foxPoses = [
+  ['idle', '대기'], ['working', '작업 중'], ['approval', '승인 요청'], ['input', '입력 요청'],
+  ['stop', '응답 종료 신호'], ['error', '연결 오류'], ['sleepy', '노트북 앞에서 졸기'], ['sulking', '등 돌리기'],
+] as const;
 
 export default function WidgetAppearanceSettings() {
   const [appearance, setAppearance] = useState<WidgetAppearance | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [previewPose, setPreviewPose] = useState<PetPose>('idle');
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [locating, setLocating] = useState(false);
@@ -87,9 +93,18 @@ export default function WidgetAppearanceSettings() {
     {!appearance && !error && <p role="status" className="mt-3 text-sm text-muted-foreground">위젯 모양을 불러오는 중…</p>}
     {appearance?.mode === 'character' && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="grid size-20 shrink-0 place-items-center rounded-xl border bg-muted/40">
-        <PetSprite image={appearance.image} label="위젯 캐릭터 미리보기" />
+        <PetSprite image={appearance.image} pose={appearance.image ? 'idle' : previewPose} label="위젯 캐릭터 미리보기" />
       </div>
       <div className="min-w-0 flex-1 basis-60">
+        {!appearance.image && <label className="mb-2 flex items-center gap-2 text-xs">동작 미리보기
+          <select className="rounded-md border bg-background px-2 py-1 text-foreground" value={previewPose}
+            onChange={event => {
+              const pose = foxPoses.find(([value]) => value === event.target.value);
+              if (pose) setPreviewPose(pose[0]);
+            }}>
+            {foxPoses.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>}
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" disabled={busy}
             onClick={() => void change(() => ({ image: generateCharacter(appearance.image) }), '새 캐릭터 적용됨')}>

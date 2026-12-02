@@ -131,6 +131,13 @@
 .sidebar-footer .shell-connection { display: grid; grid-template-columns: var(--icon-track) minmax(0, 1fr) auto; gap: var(--icon-gap); padding-inline: var(--item-inset); }
 .connection-indicator { width: 6px; height: 6px; flex: none; border-radius: 100%; background: var(--connection-unknown); }
 .connection-indicator[data-connected="true"] { background: var(--connection-active); }
+@media (prefers-reduced-motion: no-preference) {
+  .connection-indicator[data-connected="true"] { animation: collector-pulse 2s ease-out infinite; }
+}
+@keyframes collector-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--connection-active) 65%, transparent); }
+  to { box-shadow: 0 0 0 6px transparent; }
+}
 .desktop-shell .source-mode { margin-left: auto; border-radius: 4px; color: var(--muted-foreground); }
 .shell-main { --page-gutter: clamp(1.25rem, 3vw, 2.5rem); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .workspace-column { width: min(52rem, calc(100% - 2 * var(--page-gutter))); min-width: 0; margin-inline: auto; }

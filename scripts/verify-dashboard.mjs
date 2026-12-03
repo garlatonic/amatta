@@ -212,7 +212,8 @@ async function verifySidebar(page, sessionId) {
   }
 }
 
-async function verifyTitleBar(page) {
+async function verifyTitleBar(dashboard) {
+  const { page } = dashboard;
   const bar = page.getByRole('banner', { name: '창 제목 표시줄' });
   const trigger = name => bar.getByRole('menuitem', { name, exact: true });
   const item = name => page.getByRole('menu').getByRole('menuitem', { name, exact: true });
@@ -263,6 +264,8 @@ async function verifyTitleBar(page) {
     await page.getByRole('radio', { name: '캐릭터형', exact: true }).click();
     await page.getByRole('button', { name: '이미지 생성 프롬프트', exact: true }).click();
     const description = page.getByRole('textbox', { name: '캐릭터 설명', exact: true });
+    await dashboard.focusDashboard();
+    await page.waitForFunction(() => document.hasFocus());
     await description.fill('테스트 여우');
     await trigger('편집').click();
     await item('모두 선택').click();
@@ -916,13 +919,13 @@ async function verifyCharacterPrompt(page, clipboardWrites) {
   const copied = page.getByText('복사됨', { exact: true });
   assert.equal(await description.inputValue(), '');
   const defaultPrompt = await preview.inputValue();
-  assert.match(defaultPrompt, /여우/u);
+  assert.match(defaultPrompt, /기준 이미지/u);
   assert.match(defaultPrompt, /투명/u);
   assert.match(defaultPrompt, /72/u);
   await copy.click();
   await copied.waitFor();
 
-  const subject = '남색 목도리를 두른 흰 족제비';
+  const subject = '남색 표시등이 있는 흰색 구형 로봇';
   await description.fill(subject);
   await copied.waitFor({ state: 'hidden' });
   const customPrompt = await preview.inputValue();
@@ -930,7 +933,20 @@ async function verifyCharacterPrompt(page, clipboardWrites) {
   assert.notEqual(customPrompt, defaultPrompt);
   await copy.click();
   await copied.waitFor();
-  assert.deepEqual((await clipboardWrites()).slice(-2), [defaultPrompt, customPrompt]);
+  const output = page.getByRole('combobox', { name: '생성할 이미지' });
+  for (const name of ['대기', '작업 중', '승인 요청', '입력 요청', '응답 종료 신호', '연결 오류', '졸기', '기다리기']) {
+    await output.click();
+    await page.getByRole('option', { name, exact: true }).click();
+    const motion = await preview.inputValue();
+    assert.ok(motion.includes(subject) && motion.includes(name) && motion.includes('4열·세로 1행'));
+    assert.equal(motion.match(/^[1-4]\. /gmu)?.length, 4);
+    assert.doesNotMatch(motion, /여우|스카프/u);
+  }
+  const waitingPrompt = await preview.inputValue();
+  assert.match(waitingPrompt, /스피너/u);
+  await copy.click();
+  await copied.waitFor();
+  assert.deepEqual((await clipboardWrites()).slice(-3), [defaultPrompt, customPrompt, waitingPrompt]);
   await open.click();
 }
 
@@ -992,6 +1008,11 @@ async function launchElectron(connectionFile, profile, { atLogin = false } = {})
     assert.equal(configuration.sandboxDisabled, false);
     return {
       page, widget, pid: appInfo.pid,
+      focusDashboard: () => application.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/index.html'));
+        win.focus();
+        win.webContents.focus();
+      }),
       dashboardVisible: () => application.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().find(item => item.webContents.getURL().endsWith('/index.html')).isVisible()),
       nativeThemeIsDark: () => application.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors),
@@ -1129,7 +1150,7 @@ async function verify() {
     await assertAligned(page, ['#session-list-title', '.sidebar-notice']);
     await screenshot(page, 'empty');
     stage = '데스크톱 제목 표시줄과 메뉴·방문 기록';
-    await verifyTitleBar(page);
+    await verifyTitleBar(dashboard);
 
     stage = '동일 경로 세션 구분, 정렬 및 필터';
     await sendHook(connection, approval, 'UserPromptSubmit', { turn_id: 'turn-a-initial' });

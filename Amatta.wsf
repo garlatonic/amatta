@@ -7,6 +7,16 @@ var root = files.GetParentFolderName(WScript.ScriptFullName);
 var log;
 try {
     shell.CurrentDirectory = root;
+    if (WScript.Arguments.length === 1 && WScript.Arguments.Item(0) === "--create-shortcut") {
+        var shortcut = shell.CreateShortcut(files.BuildPath(root, "Amatta.lnk"));
+        shortcut.TargetPath = files.BuildPath(files.GetSpecialFolder(1).Path, "wscript.exe");
+        shortcut.Arguments = '"' + WScript.ScriptFullName + '"';
+        shortcut.WorkingDirectory = root;
+        shortcut.IconLocation = files.BuildPath(root, "src\\main\\amatta.ico") + ",0";
+        shortcut.Description = "Amatta 대시보드 열기";
+        shortcut.Save();
+        WScript.Quit(0);
+    }
     log = files.BuildPath(files.GetSpecialFolder(2).Path, "Amatta-" + files.GetTempName() + ".log");
     files.CreateTextFile(log, false).Close();
     var env = shell.Environment("Process");

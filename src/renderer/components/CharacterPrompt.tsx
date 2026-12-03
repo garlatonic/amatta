@@ -3,20 +3,18 @@ import { Copy } from 'lucide-react';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { buildCharacterPrompt, characterMotions } from './character-motion';
 
 const example = '크림색 꼬리 끝을 가진 살구빛 아기 여우';
 const fieldStyle = 'w-full rounded-md border border-input px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50';
 
 export default function CharacterPrompt() {
   const [description, setDescription] = useState('');
+  const [output, setOutput] = useState('reference');
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
-  const prompt = [
-    '데스크톱 위젯에 쓸 캐릭터를 그려 주세요.',
-    description.trim() || example,
-    '정사각형 캔버스 중앙에 한 캐릭터의 전신을 정지 포즈 하나로 배치해 주세요. 가장자리에 얇은 여백을 두고 몸 전체가 크게 보이게 해 주세요.',
-    '72px로 줄여도 표정과 실루엣이 또렷하도록 굵은 윤곽선과 대비가 뚜렷한 몇 가지 색을 사용해 주세요. 밝은 바탕과 어두운 바탕 어디서든 윤곽이 구분되게 해 주세요.',
-    '글자와 배경 소품은 생략하고, 배경이 완전히 투명한 PNG 한 장으로 만들어 주세요.',
-  ].join('\n\n');
+  const motion = characterMotions.find(item => item.id === output);
+  const prompt = buildCharacterPrompt(description, motion);
 
   async function copy() {
     setCopyState('copying');
@@ -33,7 +31,7 @@ export default function CharacterPrompt() {
       <AccordionTrigger>이미지 생성 프롬프트</AccordionTrigger>
       <AccordionContent className="space-y-4">
         <p className="text-sm leading-6 text-muted-foreground">
-          프롬프트를 이미지 생성 도구에 붙여 넣고, 완성된 PNG를 <strong className="font-medium text-foreground">이미지 가져오기</strong>에서 선택하세요.
+          먼저 기준 캐릭터 한 장을 만드세요. 같은 그림을 이미지 생성 도구에 첨부하고 동작을 하나씩 고르면, 공통 지침과 그 동작의 네 프레임을 함께 복사할 수 있어요.
         </p>
         <div className="space-y-2">
           <Label htmlFor="character-description">캐릭터 설명</Label>
@@ -41,6 +39,23 @@ export default function CharacterPrompt() {
             placeholder={example} readOnly={copyState === 'copying'}
             className={fieldStyle + ' h-9 placeholder:text-muted-foreground'}
             onChange={event => { setDescription(event.target.value); setCopyState('idle'); }} />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="character-output">생성할 이미지</Label>
+          <Select value={output} disabled={copyState === 'copying'} onValueChange={next => {
+            setOutput(next);
+            setCopyState('idle');
+          }}>
+            <SelectTrigger id="character-output" className="w-52"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="reference">기준 캐릭터 한 장</SelectItem>
+              {characterMotions.map(({ id, name }) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {motion ? '생성 후 네 칸의 크기와 발밑 위치를 확인하세요. 앱에 가져온 이미지는 정지 그림으로 표시됩니다.'
+              : '완성된 기준 PNG는 이미지 가져오기에서 정지 캐릭터로 사용할 수 있어요.'}
+          </p>
         </div>
         <div className="space-y-2">
           <Label htmlFor="character-prompt-text">생성 프롬프트</Label>

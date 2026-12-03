@@ -35,6 +35,11 @@ jobs:
         run: node scripts/claude-code/verify.mjs
       - name: Compare history retained after 1000 and 10000 turns
         run: node --expose-gc scripts/codex/measure-retention.mjs
+      - name: Exercise the personal dashboard in Edge
+        run: |
+          npm.cmd run prepersonal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-personal.mjs
       - name: Type-check, build and package for Windows
         run: npm.cmd run package:win
       - name: Verify package files and bundled Hook tools

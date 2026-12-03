@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "prestart": "npm run build",
+    "shortcut:win": "cscript.exe //nologo Amatta.wsf --create-shortcut",
     "personal": "node scripts/personal.mjs",
     "prepersonal": "vite build --mode personal --outDir dist-personal --base=./",
     "typecheck": "tsc --noEmit",

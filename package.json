@@ -9,6 +9,9 @@
   "scripts": {
     "start": "electron .",
     "prestart": "npm run build",
+    "shortcut:win": "cscript.exe //nologo Amatta.wsf --create-shortcut",
+    "personal": "node scripts/personal.mjs",
+    "prepersonal": "vite build --mode personal --outDir dist-personal --base=./",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build --base=./",
     "prepackage:win": "npm run build",
@@ -23,7 +26,7 @@
   },
   "overrides": {
     "minimatch@>=7 <11.0.10": "11.0.10",
-    "tar@^7.5.4": "7.5.21"
+    "tar@^7.5.4": "8.1.0"
   },
   "dependencies": {
     "class-variance-authority": "0.7.1",
@@ -32,7 +35,8 @@
     "radix-ui": "1.8.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.1"
+    "tailwind-merge": "3.7.1",
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@electron/asar": "3.4.1",

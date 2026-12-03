@@ -1,18 +1,13 @@
 const notifications = new Map([
-  ['stop-signal', { type: 'stop', text: '응답 종료 신호' }],
-  ['approval-signal', { type: 'approval', text: '승인 요청' }],
-  ['input-signal', { type: 'input', text: '입력 요청' }],
-  ['approval-request', { type: 'approval', text: '승인 대기' }],
-  ['input-request', { type: 'input', text: '입력 대기' }],
+  ['stop-signal', { type: 'stop', text: '응답 종료 신호가 왔어요.' }],
+  ['approval-signal', { type: 'approval', text: '승인 요청이 왔어요.' }],
+  ['input-signal', { type: 'input', text: '입력 요청이 왔어요.' }],
+  ['approval-request', { type: 'approval', text: '승인을 기다리고 있어요.' }],
+  ['input-request', { type: 'input', text: '입력을 기다리고 있어요.' }],
 ]);
 
 export function notificationType(kind) {
   return notifications.get(kind)?.type;
-}
-
-function label(value, maxLength) {
-  const characters = [...(value ?? '').replace(/\s+/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '').trim()];
-  return characters.length > maxLength ? characters.slice(0, maxLength - 1).join('') + '…' : characters.join('');
 }
 
 // The collector sends only new, applied parent observations. Its receipt
@@ -54,17 +49,9 @@ export function createNotificationPolicy() {
         notifiedRequests.delete(oldestKey);
       }
     }
-    const source = label(event.projectName, 32) || label(event.displayName, 32) || label(toolId, 32);
-    const parts = [source, text];
-    if (event.evidence === 'synthetic') parts.unshift('합성');
-    if (settings.details) {
-      const tool = label(event.toolName, 32);
-      const turn = label(event.nativeTurnId, 16);
-      if (tool) parts.push('도구 ' + tool);
-      if (turn) parts.push('턴 ' + turn);
-    }
     return {
-      title: 'Amatta', body: parts.filter(Boolean).join(' · '), type, sequence: event.sequence,
+      title: event.evidence === 'synthetic' ? 'Amatta · 합성' : 'Amatta',
+      body: text, type, sequence: event.sequence,
       identity: { toolId, sessionNamespace, nativeSessionId },
     };
   };

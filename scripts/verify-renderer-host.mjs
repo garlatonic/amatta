@@ -142,7 +142,7 @@ export async function launchRenderer(connectionFile, profile, root) {
       if (!closing) timer = setTimeout(poll, 1500);
     }
     await installPreload(page, dashboardUrl, join(root, 'src/preload/desktop.cjs'), {
-      'amatta:read-state': async () => ({ ...await refresh(), notificationFeed: feed }),
+      'amatta:read-state': async () => ({ ...reminders.dashboardState(await refresh()), notificationFeed: feed }),
       'amatta:read-session-detail': (identity, runId) =>
         dashboardVisible ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null,
       'amatta:read-settings': settings.read,
@@ -209,7 +209,7 @@ export async function launchRenderer(connectionFile, profile, root) {
     await setDashboardVisible(true);
     stopWatching = watchNotificationEvents(connectionFile, event => {
       const notice = decide(event, preferences);
-      if (notice && appearance.mode === 'character' && !closing && reminders.record(notice, event.runId)) {
+      if (notice && !closing && reminders.record(notice, event.runId, appearance.mode === 'character') && appearance.mode === 'character') {
         void publishWidget()
           .catch(error => { if (!closing) console.error('위젯 검증 호스트 오류', error.message); });
       }

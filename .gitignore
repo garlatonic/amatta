@@ -1,5 +1,7 @@
 /node_modules/
 /dist/
+/dist-personal/
+/Amatta.lnk
 /release/
 hooks.json.amatta-*.bak
 hooks.json.amatta-install.json

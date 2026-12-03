@@ -5,7 +5,7 @@ import { crc32 } from 'node:zlib';
 import { readSmallJson } from './desktop-state.mjs';
 import { validWidgetPosition } from './widget-position.mjs';
 
-const defaults = Object.freeze({ paused: false, stop: true, approval: true, input: true, details: false });
+const defaults = Object.freeze({ paused: false, stop: true, approval: true, input: true });
 const storedDefaults = Object.freeze({ ...defaults, widgetVisible: true });
 const maxSettingsBytes = 4096; // Keep the saved file readable by readSmallJson.
 const appearanceDefaults = Object.freeze({ mode: 'simple', image: null });

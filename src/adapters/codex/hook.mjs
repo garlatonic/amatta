@@ -27,7 +27,7 @@ export const codexHookCapabilities = {
     confirmedTurnEnd: { status: '미지원' },
     turnSuccess: { status: '미지원' },
     approvalOccurrence: { status: '일부 지원', detail: '파일 생성 명령에서 승인 카드가 뜰 때 요청 신호를 한 번 확인했어요. 파일 패치와 추가 권한 요청은 아직 확인하지 못했어요.' },
-    approvalWait: { status: '미지원' },
+    approvalWait: { status: '미지원', detail: 'Hook은 승인 선택을 알려 주지 않아요. Windows 로컬 공유 서버에서 같은 세션의 승인 대기와 작업 재개를 관측하면 작업 중으로 표시해요.' },
     requestResolution: { status: '미지원' },
     inputRequest: { status: '미지원', detail: 'Plan 모드의 선택형 질문에서는 도구 실행의 시작과 끝만 확인할 수 있어요.' },
   },

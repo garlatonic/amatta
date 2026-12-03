@@ -4,9 +4,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import TerminalFocusButton from './TerminalFocusButton';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { Capability, Observation, Session, SessionRequest } from '../types';
+import type { Capability, Observation, Session, SessionIdentity, SessionRequest } from '../types';
 import { attentionTone, eventSummary, featureNames, projectName, shortId, timeText, toolName } from './display';
 
 export function CapabilityList({ capabilities }: { capabilities: Capability[] }) {
@@ -62,7 +63,11 @@ export function CapabilityAccordion({ capabilities }: { capabilities: Capability
   </Accordion>;
 }
 
-export default function SessionDetail({ session, capabilities }: { session: Session; capabilities: Capability[] }) {
+export default function SessionDetail({ session, capabilities, copyProjectPath, terminalRunId, acknowledgeNotices }: {
+  session: Session; capabilities: Capability[]; copyProjectPath?: (path: string) => Promise<void>;
+  terminalRunId?: string;
+  acknowledgeNotices: (identity: SessionIdentity, ids: number[]) => Promise<boolean>;
+}) {
   const [copyResult, setCopyResult] = useState<'idle' | 'copied' | 'failed'>('idle');
   const caps = capabilities.filter(cap => cap.toolId === session.toolId && session.channels.includes(cap.channel));
   const requests = [...session.requests].sort((a, b) => b.sequence - a.sequence);
@@ -77,7 +82,7 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (document.visibilityState === 'visible' && document.hasFocus()) {
-          void window.amatta.acknowledgeWidgetReminder({ toolId, sessionNamespace, nativeSessionId }, widgetReminderIds)
+          void acknowledgeNotices({ toolId, sessionNamespace, nativeSessionId }, widgetReminderIds)
             .catch(() => {});
         }
       });
@@ -90,7 +95,7 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
       window.removeEventListener('focus', afterRender);
       document.removeEventListener('visibilitychange', afterRender);
     };
-  }, [session]);
+  }, [session, acknowledgeNotices]);
 
   useEffect(() => {
     if (copyResult === 'idle') return;
@@ -100,8 +105,13 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
 
   async function copyPath() {
     try {
-      const copied = await window.amatta.copyProjectPath([session.toolId, session.sessionNamespace, session.nativeSessionId]);
-      setCopyResult(copied ? 'copied' : 'failed');
+      if (copyProjectPath && session.projectPath) {
+        await copyProjectPath(session.projectPath);
+        setCopyResult('copied');
+      } else {
+        const copied = await window.amatta.copyProjectPath([session.toolId, session.sessionNamespace, session.nativeSessionId]);
+        setCopyResult(copied ? 'copied' : 'failed');
+      }
     } catch {
       setCopyResult('failed');
     }
@@ -109,11 +119,14 @@ export default function SessionDetail({ session, capabilities }: { session: Sess
 
   return <section id="session-detail" tabIndex={-1} aria-labelledby="detail-title" className="min-w-0 outline-none">
     <header>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h1 id="detail-title" className="min-w-0 text-3xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">{projectName(session)}</h1>
-        <Badge variant="secondary" className="gap-1.5 font-medium">
-          <Terminal aria-hidden="true" className="size-3.5" />{toolName(session, caps)}
-        </Badge>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h1 id="detail-title" className="min-w-0 text-3xl leading-tight font-semibold tracking-tight [overflow-wrap:anywhere]">{projectName(session)}</h1>
+          <Badge variant="secondary" className="gap-1.5 font-medium">
+            <Terminal aria-hidden="true" className="size-3.5" />{toolName(session, caps)}
+          </Badge>
+        </div>
+        <TerminalFocusButton session={session} runId={terminalRunId} />
       </div>
       <div className="mt-2 flex min-w-0 items-center gap-2 text-muted-foreground">
         <Folder aria-hidden="true" className="size-4 shrink-0" />

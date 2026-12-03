@@ -24,7 +24,8 @@ const pkg = JSON.parse(readPacked('package.json'));
 assert.equal(pkg.name, 'amatta');
 assert.equal(pkg.main, 'src/main/desktop.mjs');
 for (const name of [pkg.main, 'src/preload/desktop.cjs', 'src/preload/widget.cjs', 'src/main/amatta.ico',
-  'dist/licenses/renderer-dependencies.md']) readPacked(name);
+  'src/main/terminal-focus.mjs', 'dist/licenses/renderer-dependencies.md']) readPacked(name);
+assert.ok((await stat(join(archive + '.unpacked', 'src/main/focus-terminal.ps1'))).size > 0);
 const html = readPacked('dist/index.html').toString('utf8');
 const assets = Array.from(html.matchAll(/(?:src|href)="\.\/(assets\/[\w.-]+)"/gu), match => match[1]);
 assert.ok(assets.some(asset => asset.endsWith('.js')) && assets.some(asset => asset.endsWith('.css')));
@@ -45,7 +46,8 @@ const options = { cwd: scratch, windowsHide: true, timeout: 8000 };
 let collector;
 try {
   for (const name of ['src/main/collector.mjs', 'src/main/desktop-state.mjs', ...files.filter(file => file === 'src/main/session-status.mjs'),
-    'src/adapters/codex/hook.mjs', 'src/adapters/claude-code/hook.mjs',
+    'src/adapters/codex/hook.mjs', 'src/adapters/codex/app-server.mjs', 'src/adapters/claude-code/hook.mjs',
+    ...files.filter(file => file.startsWith('node_modules/ws/') && /\.(?:js|mjs|json)$/u.test(file)),
     'src/domain/notification-policy.mjs', 'src/domain/session-store.mjs', 'src/domain/observation.mjs']) {
     await mkdir(dirname(join(scratch, name)), { recursive: true });
     await writeFile(join(scratch, name), readPacked(name), { flag: 'wx' });

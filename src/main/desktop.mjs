@@ -1,6 +1,6 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, Notification, screen, session, shell, Tray } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, screen, session, shell, Tray } from 'electron';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { createNotificationPolicy } from '../domain/notification-policy.mjs';
 import { createDesktopCollector } from './desktop-collector.mjs';
 import { copyCharacterPrompt, createNativeControls, createSessionNavigation, isSessionIdentity, widgetSnapshot } from './desktop-native.mjs';
@@ -10,22 +10,30 @@ import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from 
 import { dragWidgetBounds, restoreWidgetBounds, widgetPositionForBounds } from './widget-position.mjs';
 import { toastActivatorCLSID, updateToastShortcut, windowsAppId } from './windows-identity.mjs';
 import { createWindowsLoginStart, loginStartArgument } from './windows-login.mjs';
+import { activateWindowsTerminal, focusSessionTerminal } from './terminal-focus.mjs';
 
 const pageFile = fileURLToPath(new URL('../../dist/index.html', import.meta.url));
-const pageUrl = pathToFileURL(pageFile).href;
 const icon = fileURLToPath(new URL('./amatta.ico', import.meta.url));
-const dashboardPage = { url: pageUrl, window: null };
-const widgetPage = { url: pageUrl + '?view=widget', window: null };
+const dashboardPage = { search: '', window: null };
+const widgetPage = { search: '?view=widget', window: null };
 let quitting = false;
 let showDashboardOnReady = !process.argv.includes(loginStartArgument);
 const navigation = createSessionNavigation();
 const dashboardBackground = () => nativeTheme.shouldUseDarkColors ? '#181a1c' : '#ffffff';
 
+function isViewUrl(view, address) {
+  const url = URL.parse(address);
+  if (url?.protocol !== 'file:' || url.search !== view.search || url.hash) return false;
+  // Chromium and Node serialize the tilde in Windows short paths differently.
+  try { return fileURLToPath(url) === pageFile; }
+  catch { return false; }
+}
+
 function handle(view, channel, count, action) {
   ipcMain.handle(channel, (event, ...args) => {
     const contents = view.window?.webContents;
     if (quitting || !contents || contents.isDestroyed() || event.sender !== contents ||
-        event.senderFrame !== contents.mainFrame || event.senderFrame.url !== view.url ||
+        event.senderFrame !== contents.mainFrame || !isViewUrl(view, event.senderFrame.url) ||
         args.length !== count) throw new Error('허용되지 않은 화면 요청입니다.');
     return action(...args);
   });
@@ -33,7 +41,7 @@ function handle(view, channel, count, action) {
 
 function send(view, channel, value) {
   const contents = view.window?.webContents;
-  if (!quitting && contents && !contents.isDestroyed() && contents.getURL() === view.url) contents.send(channel, value);
+  if (!quitting && contents && !contents.isDestroyed() && isViewUrl(view, contents.getURL())) contents.send(channel, value);
 }
 
 function createWindow(view, options, preload) {
@@ -215,11 +223,49 @@ async function start() {
     setPaused: async paused => applyPreferences(await settings.update({ paused })), setWidgetVisible,
   });
   updateTray();
-  const dashboard = createWindow(dashboardPage, { width: 1280, height: 840, minWidth: 800, minHeight: 600 }, 'desktop.cjs');
-  const syncDashboardBackground = () => dashboard.setBackgroundColor(dashboardBackground());
+  const titleBarOverlay = () => ({
+    height: 38, color: dashboardBackground(), symbolColor: nativeTheme.shouldUseDarkColors ? '#efefed' : '#202020',
+  });
+  const windowsTitleBar = process.platform === 'win32';
+  const dashboard = createWindow(dashboardPage, { width: 1280, height: 840, minWidth: 800, minHeight: 600,
+    ...(windowsTitleBar ? { titleBarStyle: 'hidden', titleBarOverlay: titleBarOverlay() } : {}),
+  }, 'desktop.cjs');
+  if (windowsTitleBar && !app.isPackaged) {
+    // Group the source window separately. Development toasts use the process-level AppUserModelID.
+    dashboard.setAppDetails({
+      appId: windowsAppId + '.Dev',
+      appIconPath: icon,
+      relaunchCommand: `"${process.execPath}" "${app.getAppPath()}"`,
+      relaunchDisplayName: 'Amatta',
+    });
+  }
+  const syncDashboardBackground = () => {
+    dashboard.setBackgroundColor(dashboardBackground());
+    if (windowsTitleBar) dashboard.setTitleBarOverlay(titleBarOverlay());
+  };
   nativeTheme.on('updated', syncDashboardBackground);
   dashboard.once('closed', () => nativeTheme.off('updated', syncDashboardBackground));
   const dashboardVisible = () => dashboard.isVisible() && !dashboard.isMinimized();
+  handle(dashboardPage, 'amatta:titlebar-command', 1, command => {
+    if (!dashboardVisible() || !dashboard.isFocused()) return;
+    switch (command) {
+      case 'undo': case 'redo': case 'cut': case 'copy': case 'paste': case 'selectAll':
+        return dashboard.webContents[command]();
+      case 'close': return dashboard.close();
+      case 'quit': return app.quit();
+      case 'help':
+        return dialog.showMessageBox(dashboard, {
+          type: 'info', title: 'Amatta 사용 안내', message: 'Amatta ' + app.getVersion(), buttons: ['확인'],
+          detail: [
+            '처음 연결할 때는 작업할 프로젝트에 Amatta Hook을 등록하세요. 해당 폴더에서 CLI를 열고 /hooks로 전달 명령을 확인한 뒤 메시지를 보내면 세션이 나타납니다.',
+            '알림을 누르면 해당 세션의 프로젝트와 최근 활동이 열립니다. 세션 목록의 보라색 점은 아직 읽지 않은 알림입니다. 승인과 답변은 원래 터미널에서 진행하세요. 뒤로·앞으로 버튼으로 방금 보던 화면에 돌아갈 수 있습니다.',
+            '설정 → 위젯 모양에서 심플형이나 캐릭터형을 고르세요. 위젯을 클릭하면 관련 세션이 열립니다. 위젯을 찾으려면 보기 → 위젯 표시를 선택하세요.',
+            '대시보드를 닫아도 트레이에서 알림을 받습니다. 관찰을 끝내려면 파일이나 트레이 메뉴에서 Amatta 종료를 선택하세요.',
+          ].join('\n\n'),
+        }).then(() => {});
+      default: throw new Error('지원하지 않는 제목 표시줄 명령입니다.');
+    }
+  });
   const sendVisibility = () => send(dashboardPage, 'amatta:dashboard-visibility', dashboardVisible());
   for (const event of ['show', 'hide', 'minimize', 'restore']) dashboard.on(event, sendVisibility);
   dashboard.webContents.on('did-finish-load', sendVisibility);
@@ -256,10 +302,22 @@ async function start() {
   for (const name of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(name, positionWidget);
 
   handle(dashboardPage, 'amatta:read-state', 0, async () => ({
-    ...await refresh(), notificationFeed: feedStatus,
+    ...reminders.dashboardState(await refresh()), notificationFeed: feedStatus,
   }));
   handle(dashboardPage, 'amatta:read-session-detail', 2, (identity, runId) =>
     dashboardVisible() ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null);
+  let focusingTerminal = false;
+  const focusScript = app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked', 'src', 'main', 'focus-terminal.ps1')
+    : fileURLToPath(new URL('./focus-terminal.ps1', import.meta.url));
+  handle(dashboardPage, 'amatta:focus-terminal', 2, async (identity, runId) => {
+    if (!dashboardVisible() || !dashboard.isFocused()) return 'blocked';
+    if (focusingTerminal) return 'busy';
+    focusingTerminal = true;
+    try {
+      return await focusSessionTerminal(await refresh(), identity, runId,
+        (id, uniquePrefix) => activateWindowsTerminal(focusScript, id, uniquePrefix));
+    } finally { focusingTerminal = false; }
+  });
   handle(dashboardPage, 'amatta:read-settings', 0, async () => {
     if (!preferences) {
       const value = await settings.read();
@@ -340,7 +398,8 @@ async function start() {
       const notice = decide(event, preferences);
       if (notice) {
         native.notify(notice);
-        if (appearance.mode === 'character' && widgetVisible && reminders.record(notice, event.runId)) publishWidget();
+        const showInWidget = appearance.mode === 'character' && widgetVisible;
+        if (reminders.record(notice, event.runId, showInWidget) && showInWidget) publishWidget();
       }
     }, status => { feedStatus = status; updateTray(); });
     void poll();

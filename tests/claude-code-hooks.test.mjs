@@ -43,7 +43,7 @@ test('Claude의 승인과 MCP 입력은 발생만 기록하고 도구 결과·�
   const store = createSessionStore();
   const decide = createNotificationPolicy();
   const notifications = [];
-  const settings = { stop: true, approval: true, input: true, paused: false, details: false };
+  const settings = { stop: true, approval: true, input: true, paused: false };
   let count = 0;
   const send = (name, extra = {}) => {
     const stamp = new Date(Date.UTC(2026, 0, 1) + ++count).toISOString();
@@ -79,7 +79,7 @@ test('Claude의 승인과 MCP 입력은 발생만 기록하고 도구 결과·�
   assert.deepEqual(detail.requests.map(({ type, waiting, resolution }) => [type, waiting, resolution]),
     [['approval', 'unknown', 'unknown'], ['input', 'unknown', 'unknown']]);
   assert.deepEqual(notifications.map(notice => notice.type), ['approval', 'input', 'stop']);
-  assert.equal(notifications[1].body.split(' · ').at(-1), '입력 요청');
+  assert.equal(notifications[1].body, '입력 요청이 왔어요.');
 });
 
 test('같은 경로와 ID를 쓴 Codex·Claude와 다른 경로의 Claude 세션은 재전달·지연·종료를 분리한다', () => {

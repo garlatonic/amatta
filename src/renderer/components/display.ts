@@ -52,6 +52,7 @@ const eventNames: Record<string, string> = {
   'session-start': '세션 시작', 'session-end': '세션 종료',
   'prompt-submit': '메시지 전송', 'tool-start': '도구 실행 시작', 'tool-finish': '도구 실행 종료',
   'approval-signal': '승인 요청', 'stop-signal': '응답 종료 신호', interrupt: '작업 중단',
+  'work-resumed': '승인 대기 후 작업 재개',
   'input-signal': '입력 요청', 'input-request': '입력 대기', 'approval-request': '승인 대기', 'request-resolved': '요청 처리됨',
 };
 

@@ -6,6 +6,7 @@ import { win32 } from 'node:path';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { adaptHook as adaptCodexHook, codexDisplayName, codexHookCapabilities } from '../adapters/codex/hook.mjs';
+import { watchCodexApprovalActivity } from '../adapters/codex/app-server.mjs';
 import { adaptHook as adaptClaudeHook, claudeDisplayName, claudeHookCapabilities } from '../adapters/claude-code/hook.mjs';
 import { createSessionStore } from '../domain/session-store.mjs';
 import { isSessionIdentity } from '../domain/observation.mjs';
@@ -166,9 +167,18 @@ export async function startCollector(connectionFile, { evidence = 'live', writeR
     throw error;
   }
   process.once('exit', release);
+  const stopApprovalObserver = evidence === 'live' && process.platform === 'win32'
+    ? watchCodexApprovalActivity(store, async observation => {
+      const record = { ...observation, evidence, receivedAt: new Date().toISOString() };
+      const { disposition, session } = store.apply(record);
+      try {
+        if (writeRecord) await writeRecord({ ...record, state: { disposition, session: session && withStatusText(session) } });
+      } catch { console.error('Amatta 작업 재개 관측을 기록하지 못했습니다.'); }
+    }) : null;
   let closing;
   const close = () => {
     if (!closing) {
+      stopApprovalObserver?.();
       context.notificationFeed.close();
       closing = new Promise(resolve => server.close(resolve));
       server.closeAllConnections();

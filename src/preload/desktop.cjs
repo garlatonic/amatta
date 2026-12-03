@@ -13,6 +13,7 @@ let dashboardVisible = false;
 ipcRenderer.on('amatta:dashboard-visibility', (_event, visible) => { dashboardVisible = visible; });
 
 contextBridge.exposeInMainWorld('amatta', {
+  runTitleBarCommand: command => ipcRenderer.invoke('amatta:titlebar-command', command),
   onDashboardVisibility: listener => {
     const unsubscribe = subscribe('amatta:dashboard-visibility', listener);
     listener(dashboardVisible);
@@ -20,6 +21,7 @@ contextBridge.exposeInMainWorld('amatta', {
   },
   readState: () => ipcRenderer.invoke('amatta:read-state'),
   readSessionDetail: (identity, runId) => ipcRenderer.invoke('amatta:read-session-detail', identity, runId),
+  focusTerminal: (identity, runId) => ipcRenderer.invoke('amatta:focus-terminal', identity, runId),
   readSettings: () => ipcRenderer.invoke('amatta:read-settings'),
   writeSettings: settings => ipcRenderer.invoke('amatta:write-settings', settings),
   readLoginStart: () => ipcRenderer.invoke('amatta:read-login-start'),

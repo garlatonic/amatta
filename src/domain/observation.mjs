@@ -3,7 +3,7 @@
  * confirm a wait or resolution. They require a nativeRequestId. A stop signal
  * carries no completion or success verdict.
  *
- * @typedef {'session-start'|'session-end'|'prompt-submit'|'tool-start'|'tool-finish'|
+ * @typedef {'session-start'|'session-end'|'prompt-submit'|'work-resumed'|'tool-start'|'tool-finish'|
  *   'stop-signal'|'interrupt'|'approval-signal'|'approval-request'|'input-signal'|'input-request'|
  *   'request-resolved'} ObservationKind
  *

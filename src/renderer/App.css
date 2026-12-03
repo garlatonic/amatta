@@ -7,6 +7,38 @@
   background: var(--background);
   -webkit-font-smoothing: antialiased;
 }
+/* Place the divider below the native caption buttons so their background cannot cover it. */
+.desktop-shell[data-sidebar] { grid-template-rows: calc(max(38px, env(titlebar-area-height, 38px)) + 1px) minmax(0, 1fr); }
+.desktop-titlebar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  padding-inline-start: calc(env(titlebar-area-x, 0px) + 14px);
+  padding-inline-end: calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%));
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  app-region: drag;
+}
+.titlebar-controls, .titlebar-menus { display: flex; align-items: center; app-region: no-drag; }
+.titlebar-controls { gap: 1px; color: var(--muted-foreground); }
+.titlebar-controls button:disabled { opacity: .35; }
+.titlebar-menus { gap: 1px; margin-inline-start: 8px; }
+.titlebar-menu-trigger { padding: 4px 9px; border-radius: 5px; font-size: 13px; color: var(--foreground); }
+.titlebar-menu-trigger:is(:hover, :focus-visible, [data-state="open"]) { background: var(--accent); }
+.titlebar-menu-content {
+  z-index: 50;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
+  app-region: no-drag;
+}
+.titlebar-menu-item { padding: 6px 10px; border-radius: 4px; font-size: 13px; cursor: default; outline: none; }
+.titlebar-menu-item[data-highlighted] { background: var(--accent); }
 .session-sidebar {
   --sidebar-max: 306px;
   --sidebar-expanded: clamp(280px, 23.5vw, var(--sidebar-max));
@@ -39,10 +71,10 @@
   align-items: center;
 }
 .sidebar-brand { position: relative; flex: none; min-height: 63px; padding-inline: var(--item-inset); }
-.wordmark { max-width: calc(100% - 31px); overflow: clip; gap: var(--icon-gap); color: var(--foreground); font-weight: 650; letter-spacing: -.06em; }
-.brand-symbol { display: grid; flex: none; place-items: center; width: var(--icon-track); height: var(--icon-track); border-radius: 7px; color: var(--background); background: var(--foreground); }
-.desktop-shell .sidebar-trigger { position: absolute; inset-inline-end: 4px; width: 31px; height: 31px; color: var(--muted-foreground); }
-.desktop-shell[data-sidebar="closed"] .sidebar-trigger { inset-inline-end: 0; width: var(--rail-content); }
+.wordmark { max-width: 100%; overflow: clip; gap: var(--icon-gap); color: var(--foreground); font-weight: 650; letter-spacing: -.06em; }
+.brand-symbol { display: block; flex: none; width: var(--icon-track); height: var(--icon-track); }
+.desktop-shell[data-sidebar="closed"] .sidebar-brand { justify-content: center; padding-inline: 0; }
+.desktop-shell[data-sidebar="closed"] .wordmark > span { display: none; }
 .sidebar-navigation { padding-top: 5px; }
 .desktop-shell .shell-navigation-item {
   display: grid;
@@ -64,7 +96,7 @@
 .shell-navigation-item > span { overflow: hidden; white-space: nowrap; }
 .shell-navigation-item[aria-current="page"] { background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); }
 .sidebar-list { flex: 1; min-height: 0; display: flex; flex-direction: column; width: var(--sidebar-inner); }
-.desktop-shell[data-sidebar="closed"] :is(.sidebar-list, .wordmark, .shell-navigation-item > span, .sidebar-status) { opacity: 0; visibility: hidden; }
+.desktop-shell[data-sidebar="closed"] :is(.sidebar-list, .shell-navigation-item > span, .sidebar-status) { opacity: 0; visibility: hidden; }
 .sidebar-title { justify-content: space-between; gap: 8px; padding: 1rem 0 .5rem; }
 .sidebar-title h2 { display: flex; gap: 6px; align-items: baseline; color: var(--foreground); font-weight: 650; }
 .sidebar-title h2 span, .sidebar-title > span { color: var(--muted-foreground); font-weight: 450; }
@@ -111,8 +143,9 @@
 .session-row > span { grid-column: 2; }
 .session-project-icon { color: var(--muted-foreground); }
 .session-name-line { gap: 6px; }
-.session-name-line strong { flex: 1; color: var(--foreground); font-weight: 630; letter-spacing: -.02em; }
-.session-time { flex: none; max-width: 48%; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.session-unread-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: light-dark(#8b3fb2, #d6a2ef); }
+.session-name-line strong { color: var(--foreground); font-weight: 630; letter-spacing: -.02em; }
+.session-time { flex: none; margin-inline-start: auto; max-width: 48%; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .session-path, .session-identity { color: var(--muted-foreground); }
 .session-event { min-width: 0; gap: 6px; margin-top: 2px; color: var(--muted-foreground); }
 .session-badge [data-status-dot] { flex: none; width: 8px; height: 8px; border-radius: 50%; background-color: var(--muted-foreground); }
@@ -172,6 +205,6 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .session-sidebar { --sidebar-motion: 220ms cubic-bezier(.2, .8, .2, 1); transition: max-width var(--sidebar-motion), padding-inline var(--sidebar-motion); }
-  .session-sidebar :is(.sidebar-list, .wordmark, .shell-navigation-item > span) { transition: opacity 140ms ease, visibility 140ms; }
+  .session-sidebar :is(.sidebar-list, .shell-navigation-item > span) { transition: opacity 140ms ease, visibility 140ms; }
   .sidebar-status { transition: height var(--sidebar-motion), opacity 140ms ease, visibility 140ms; }
 }

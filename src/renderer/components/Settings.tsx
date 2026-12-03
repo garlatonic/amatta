@@ -15,7 +15,6 @@ const controls: { key: keyof NotificationSettings; label: string; description?: 
   { key: 'stop', label: '응답 종료 신호' },
   { key: 'approval', label: '승인 요청' },
   { key: 'input', label: '입력 요청', description: '현재 수집기는 입력 요청을 감지할 수 없어요.' },
-  { key: 'details', label: '알림 상세 요약', description: '도구 이름과 턴 ID 포함' },
 ];
 
 const feedStatus = {

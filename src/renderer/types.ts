@@ -40,6 +40,7 @@ export interface SessionRequest {
 }
 
 export interface SessionSummary extends SessionIdentity, ScopeState {
+  hasUnreadNotification?: boolean;
   channels: string[];
   currentTurnId: string | null;
   statusText: string;
@@ -84,6 +85,7 @@ export interface OpenSession {
 }
 
 export type ThemePreference = 'light' | 'dark' | 'system';
+export type EditCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll';
 
 export interface WidgetAppearance {
   mode: 'simple' | 'character';
@@ -118,5 +120,4 @@ export interface NotificationSettings {
   stop: boolean;
   approval: boolean;
   input: boolean;
-  details: boolean;
 }

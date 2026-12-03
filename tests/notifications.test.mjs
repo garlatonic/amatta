@@ -10,7 +10,7 @@ import { createNotificationPolicy } from '../src/domain/notification-policy.mjs'
 import { startCollector } from '../src/main/collector.mjs';
 import { watchNotificationEvents } from '../src/main/desktop-state.mjs';
 
-const enabled = { stop: true, approval: true, input: true, paused: false, details: false };
+const enabled = { stop: true, approval: true, input: true, paused: false };
 const example = {
   runId: 'run-1', sequence: 1, evidence: 'live', kind: 'approval-signal',
   toolId: 'codex', displayName: 'Codex CLI', sessionNamespace: 'hook', nativeSessionId: 'session-A',
@@ -26,25 +26,26 @@ test('알림을 정지하거나 유형을 꺼 둔 동안 수신한 관측은 나
   assert.equal(decide(next, enabled), null);
   const stop = decide({ ...next, sequence: 3 }, enabled);
   assert.equal(stop.title, 'Amatta');
-  assert.equal(stop.body, 'Orchard · 응답 종료 신호');
+  assert.equal(stop.body, '응답 종료 신호가 왔어요.');
   assert.deepEqual(stop.identity, { toolId: 'codex', sessionNamespace: 'hook', nativeSessionId: 'session-A' });
   assert.equal(decide({ ...example, kind: 'approval-request', sequence: 4, waiting: 'unknown' }, enabled), null);
   assert.equal(decide({ ...example, kind: 'input-request', sequence: 5, nativeRequestId: 'R', waiting: 'no' }, enabled), null);
   const input = { ...example, kind: 'input-request', sequence: 6, nativeRequestId: 'R2', waiting: 'confirmed' };
   assert.equal(decide(input, { ...enabled, input: false }), null);
-  const notice = decide({ ...input, sequence: 7 }, { ...enabled, details: true });
-  assert.equal(notice.body, 'Orchard · 입력 대기 · 도구 Bash · 턴 turn-1');
+  const notice = decide({ ...input, sequence: 7 }, enabled);
+  assert.equal(notice.body, '입력을 기다리고 있어요.');
   assert.equal(decide({ ...example, sequence: 8 }, { ...enabled, approval: false }), null);
-  assert.equal(decide({ ...example, sequence: 9 }, enabled).body, 'Orchard · 승인 요청');
+  assert.equal(decide({ ...example, sequence: 9 }, enabled).body, '승인 요청이 왔어요.');
 });
 
-test('프로젝트 이름이 없는 배너는 CLI 이름을 쓰고 긴 표시명과 줄바꿈을 정리한다', () => {
+test('같은 문구의 배너는 예전 상세 설정이 켜져 있어도 각 요청의 세션을 연다', () => {
   const decide = createNotificationPolicy();
-  const first = decide({ ...example, projectName: null, displayName: 'Codex\nCLI', kind: 'input-signal' }, enabled);
-  assert.equal(first.body, 'Codex CLI · 입력 요청');
-  const long = decide({ ...example, sequence: 2, projectName: '나'.repeat(40), toolName: 'Read\u2028File' },
-    { ...enabled, details: true });
-  assert.equal(long.body, '나'.repeat(31) + '… · 승인 요청 · 도구 Read File · 턴 turn-1');
+  const first = decide(example, { ...enabled, details: true });
+  const second = decide({ ...example, sequence: 2, nativeSessionId: 'session-B', projectName: null }, enabled);
+  assert.equal(first.body, '승인 요청이 왔어요.');
+  assert.equal(second.body, first.body);
+  assert.equal(first.identity.nativeSessionId, 'session-A');
+  assert.equal(second.identity.nativeSessionId, 'session-B');
 });
 
 test('같은 원천 승인 요청의 대기 확인은 알림을 반복하지 않고 다른 요청 및 세션은 독립적이다', () => {
@@ -57,7 +58,9 @@ test('같은 원천 승인 요청의 대기 확인은 알림을 반복하지 않
     { nativeRequestId: 'request-2' }, { nativeSessionId: 'session-B' },
     { nativeTurnId: 'turn-2' }, { sessionNamespace: 'another-source' }, { toolId: 'different-tool' },
   ].entries()) {
-    assert.equal(decide({ ...confirmation, ...scope, sequence: index + 3 }, enabled).type, 'approval');
+    const notice = decide({ ...confirmation, ...scope, sequence: index + 3 }, enabled);
+    assert.equal(notice.type, 'approval');
+    assert.equal(notice.body, '승인을 기다리고 있어요.');
   }
 });
 
@@ -147,8 +150,8 @@ test('인증된 실시간 구독은 새 부모 신호만 전달하며 수집기 
     await barrier.promise;
     assert.deepEqual(events.map(event => event.kind), ['approval-signal', 'approval-signal', 'stop-signal', 'stop-signal']);
     assert.equal(notifications.at(-1).identity.nativeSessionId, 'barrier');
-    assert.equal(notifications[0].title, 'Amatta');
-    assert.equal(notifications[0].body, '합성 · Orchard · 승인 요청');
+    assert.equal(notifications[0].title, 'Amatta · 합성');
+    assert.equal(notifications[0].body, '승인 요청이 왔어요.');
     assert.doesNotMatch(JSON.stringify(events), /SAMPLE_PRIVATE|private|last_assistant_message/u);
     await server.close();
     await disconnected.promise;

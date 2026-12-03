@@ -174,7 +174,7 @@ test('알림 설정은 변경 순서대로 저장되고 앱을 다시 열어도 
   const path = join(await workspace(t), 'settings.json');
   const settings = createSettingsStore(path);
   const initial = await settings.read();
-  assert.deepEqual(initial, { paused: false, stop: true, approval: true, input: true, details: false });
+  assert.deepEqual(initial, { paused: false, stop: true, approval: true, input: true });
   const first = settings.write({ ...initial, stop: false });
   const last = { ...initial, approval: false, paused: true };
   await Promise.all([first, settings.write(last)]);
@@ -207,13 +207,13 @@ test('테마 기본값과 선택을 복원하고 다른 설정의 동시 변경�
 
 test('기존 설정을 읽고 트레이·위젯·설정 화면의 동시 변경을 함께 보존한다', async t => {
   const file = join(await workspace(t), 'settings.json');
-  await writeFile(file, JSON.stringify({ paused: true, stop: false, approval: true, input: false, locale: 'ko-KR' }));
+  await writeFile(file, JSON.stringify({ paused: true, stop: false, approval: true, input: false, details: true, locale: 'ko-KR' }));
   const store = createSettingsStore(file);
   assert.equal(await store.readWidgetVisible(), true);
-  assert.equal((await store.read()).details, false);
-  await Promise.all([store.update({ paused: false }), store.writeWidgetVisible(false), store.write({ details: true })]);
+  assert.deepEqual(await store.read(), { paused: true, stop: false, approval: true, input: false });
+  await Promise.all([store.update({ paused: false }), store.writeWidgetVisible(false), store.write({ input: true })]);
   const restarted = createSettingsStore(file);
-  assert.deepEqual(await restarted.read(), { paused: false, stop: false, approval: true, input: false, details: true });
+  assert.deepEqual(await restarted.read(), { paused: false, stop: false, approval: true, input: true });
   assert.equal(JSON.parse(await readFile(file, 'utf8')).locale, 'ko-KR');
   assert.equal(await restarted.readWidgetVisible(), false);
   await assert.rejects(store.writeWidgetVisible('false'));
@@ -227,12 +227,12 @@ test('유효하지 않은 기존 알림 설정은 기본값으로 열거나 덮�
     await writeFile(file, contents);
     await assert.rejects(store.read(), /설정을 읽을 수 없습니다/);
     await assert.rejects(store.readWidgetVisible());
-    await assert.rejects(store.write({ details: true }));
+    await assert.rejects(store.write({ stop: false }));
     await assert.rejects(store.writeWidgetVisible(false));
     assert.equal(await readFile(file, 'utf8'), contents);
   }
   await writeFile(file, '{"paused":true}');
-  assert.deepEqual(await store.read(), { paused: true, stop: true, approval: true, input: true, details: false });
+  assert.deepEqual(await store.read(), { paused: true, stop: true, approval: true, input: true });
 });
 
 test('저장 후 크기 제한을 넘는 설정 변경은 기존 설정을 보존한다', async t => {
@@ -275,12 +275,12 @@ test('위젯 모양과 캐릭터 이미지를 함께 저장하고 심플형으�
   const image = characterPng();
   assert.ok(image.length > 4096);
   await Promise.all([
-    store.writeWidgetAppearance({ mode: 'character' }), store.write({ details: true }),
+    store.writeWidgetAppearance({ mode: 'character' }), store.write({ approval: false }),
     store.writeWidgetAppearance({ image }), store.writeWidgetVisible(false),
   ]);
   const restarted = createSettingsStore(file);
   assert.deepEqual(await restarted.readWidgetAppearance(), { mode: 'character', image });
-  assert.equal((await restarted.read()).details, true);
+  assert.equal((await restarted.read()).approval, false);
   assert.equal(await restarted.readWidgetVisible(), false);
   assert.deepEqual(await restarted.writeWidgetAppearance({ mode: 'simple' }), { mode: 'simple', image });
   assert.deepEqual(await restarted.writeWidgetAppearance({ mode: 'character', image: null }), { mode: 'character', image: null });

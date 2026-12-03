@@ -5,7 +5,7 @@ import type { WidgetReaction, WidgetState } from '../types';
 import PetSprite from './PetSprite';
 import { attentionTextColor } from './display';
 
-function PetSpeech({ reaction, requestLabel, connected, requestCount, reviewCount, workingCount, workingLabel, error }: {
+export function PetSpeech({ reaction, requestLabel, connected, requestCount, reviewCount, workingCount, workingLabel, error }: {
   reaction: WidgetReaction | null;
   requestLabel: string;
   connected: boolean;

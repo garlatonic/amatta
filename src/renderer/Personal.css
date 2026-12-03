@@ -1,0 +1,16 @@
+.personal-pet {
+  display: grid;
+  place-items: end center;
+  position: relative;
+  width: 100%;
+  height: 116px;
+  flex: none;
+  padding-bottom: 5px;
+}
+.personal-shell .sidebar-footer { padding-top: .75rem; }
+@media (max-width: 680px) {
+  .personal-shell { display: block; height: auto; min-height: 100dvh; overflow: visible; }
+  .personal-shell .session-sidebar { width: 100%; max-width: none; border: 0; }
+  .personal-shell .sidebar-scroll { max-height: 30dvh; }
+  .personal-shell .workspace-column { width: calc(100% - 2rem); }
+}

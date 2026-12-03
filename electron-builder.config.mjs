@@ -9,9 +9,10 @@ export default {
     onlyLoadAppFromAsar: true,
   },
   directories: { output: 'release' },
+  asarUnpack: ['src/main/focus-terminal.ps1'],
   files: [
     'dist/**/*', 'src/main/**/*', 'src/preload/**/*', 'src/adapters/*/hook.mjs', 'src/domain/**/*.mjs',
-    '!node_modules/**/*',
+    'src/adapters/codex/app-server.mjs', '!node_modules/**/*', 'node_modules/ws/**/*',
   ],
   // The user's Node runtime must be able to open the Hook scripts outside app.asar.
   extraResources: [{

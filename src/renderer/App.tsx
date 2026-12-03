@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Activity, Bell, BellOff, ChevronRight, CircleAlert, Clock3, Folder, Layers2, ListFilter, LoaderCircle,
-  PanelLeftClose, PanelLeftOpen, RefreshCw, Settings2, Terminal, Unplug, type LucideIcon,
+  RefreshCw, Settings2, Terminal, Unplug, type LucideIcon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,9 +13,11 @@ import type { Capability, DesktopState, NotificationSettings, OpenSession, Sessi
 import { attentionTextColor, attentionTone, eventSummary, needsAttention, projectName, recentTime, relativeTimeText, sessionKey, shortId, timeText, toolName } from './components/display';
 import SessionDetail from './components/SessionDetail';
 import Settings from './components/Settings';
+import DesktopTitleBar from './components/DesktopTitleBar';
+import amattaMark from './assets/amatta-mark.svg?no-inline';
+import { useDashboardNavigation, type Filter } from './useDashboardNavigation';
 import './App.css';
 
-type Filter = 'all' | 'attention' | 'working' | 'ended';
 const filters: { id: Filter; label: string }[] = [
   { id: 'all', label: '전체' }, { id: 'attention', label: '확인 필요' },
   { id: 'working', label: '작업 중' }, { id: 'ended', label: '종료' },
@@ -118,7 +120,7 @@ function Summary({ state, settings }: { state: DesktopState | null; settings: No
   </section>;
 }
 
-function ConnectionStatus({ state }: { state: DesktopState | null }) {
+export function ConnectionStatus({ state }: { state: DesktopState | null }) {
   const connected = state?.connection === 'connected';
   return <div className="shell-connection text-xs" role="status">
     <span className="connection-indicator" data-connected={connected} />
@@ -138,7 +140,7 @@ function SidebarPageButton({ icon: Icon, label, current, collapsed, onClick }: {
   </TooltipTrigger>{collapsed && <TooltipContent side="right">{label}</TooltipContent>}</Tooltip>;
 }
 
-function SessionRow({ session, capabilities, selected, onSelect }: {
+export function SessionRow({ session, capabilities, selected, onSelect }: {
   session: SessionSummary; capabilities: Capability[]; selected: boolean; onSelect: () => void;
 }) {
   const badge = session.statusText;
@@ -155,6 +157,7 @@ function SessionRow({ session, capabilities, selected, onSelect }: {
     <Folder className="session-project-icon" size={16} aria-hidden="true" />
     <span className="session-name-line">
       <strong className="truncate" title={projectName(session)}>{projectName(session)}</strong>
+      {session.hasUnreadNotification && <span className="session-unread-dot" role="img" aria-label="읽지 않은 알림" title="읽지 않은 알림" />}
       <time className="session-time text-xs" title={'마지막 수신 ' + timeText(session.lastReceivedAt)}
         dateTime={session.lastReceivedAt ?? undefined}>{relativeTimeText(session.lastReceivedAt)}</time></span>
     <span className="session-path truncate text-xs" title={path}>{path}</span>
@@ -186,8 +189,8 @@ function EmptyState({ title, text, icon: Icon, action, onAction }: {
   </Empty>;
 }
 
-function SelectedSession({ identity, runId, capabilities, showAll }: {
-  identity: SessionIdentity; runId: string | null; capabilities: Capability[]; showAll: () => void;
+function SelectedSession({ identity, runId, capabilities, showAll, terminalRunId }: {
+  identity: SessionIdentity; runId: string | null; capabilities: Capability[]; showAll: () => void; terminalRunId?: string;
 }) {
   const { toolId, sessionNamespace, nativeSessionId } = identity;
   const readDetail = useCallback(() => window.amatta.readSessionDetail({ toolId, sessionNamespace, nativeSessionId }, runId),
@@ -200,18 +203,17 @@ function SelectedSession({ identity, runId, capabilities, showAll }: {
     return <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없어요"
       action="전체 보기" onAction={showAll} />;
   }
-  return <SessionDetail session={value} capabilities={capabilities} />;
+  return <SessionDetail session={value} capabilities={capabilities} terminalRunId={terminalRunId}
+    acknowledgeNotices={window.amatta.acknowledgeWidgetReminder} />;
 }
 
 export default function App() {
   const windowVisible = useSyncExternalStore(subscribeVisibility, documentVisible);
   const summary = usePoll(readSummary, windowVisible);
   const state = summary.failed ? disconnected : summary.value ?? null;
-  const [page, setPage] = useState<'sessions' | 'settings'>('sessions');
+  const { view, visit, rememberSelection, move, canGoBack, canGoForward } = useDashboardNavigation();
+  const { page, filter, toolFilter, selectedKey } = view;
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [filter, setFilter] = useState<Filter>('all');
-  const [toolFilter, setToolFilter] = useState('');
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [requested, setRequested] = useState<OpenSession | null>(null);
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [settingsError, setSettingsError] = useState('');
@@ -251,21 +253,19 @@ export default function App() {
       if (!active || !request || request.id <= lastId) return;
       lastId = request.id;
       setRequested(request);
-      setSelectedKey(sessionKey(request.identity));
-      setFilter('all');
-      setToolFilter('');
-      setPage('sessions');
+      visit({ selectedKey: sessionKey(request.identity), filter: 'all', toolFilter: '', page: 'sessions' });
     }
     const unsubscribe = window.amatta.onOpenSession(open);
     void window.amatta.takeOpenSession().then(open).catch(() => {});
     return () => { active = false; unsubscribe(); };
-  }, []);
+  }, [visit]);
   useEffect(() => {
     if (requested) void window.amatta.ackOpenSession(requested.id).catch(() => {});
   }, [requested]);
 
   const connected = state?.connection === 'connected';
   const sessions = connected ? state.sessions : [];
+  const terminalRunId = connected && state.evidence === 'live' ? state.runId : undefined;
   const tools = new Map(sessions.map(session => [session.toolId, toolName(session, state?.capabilities ?? [])]));
   const visible = sessions.filter(session => {
     if (toolFilter && session.toolId !== toolFilter) return false;
@@ -277,47 +277,45 @@ export default function App() {
   const missingSelection = connected && selectedKey !== null && !sessions.some(session => sessionKey(session) === selectedKey);
   const selected = visible.find(session => sessionKey(session) === selectedKey) ?? (requested || missingSelection ? undefined : visible[0]);
   const displayedKey = selected ? sessionKey(selected) : null;
-  useEffect(() => { if (displayedKey) setSelectedKey(displayedKey); }, [displayedKey]);
+  useEffect(() => {
+    if (page === 'sessions' && displayedKey && displayedKey !== selectedKey) rememberSelection(displayedKey);
+  }, [page, displayedKey, selectedKey, rememberSelection]);
 
   function chooseSession(session: SessionSummary) {
     setRequested(null);
-    setSelectedKey(sessionKey(session));
-    setPage('sessions');
+    visit({ selectedKey: sessionKey(session), page: 'sessions' });
   }
   function changeFilter(value: string) {
     const next = filters.find(option => option.id === value);
     if (next) {
       setRequested(null);
-      if (missingSelection) setSelectedKey(null);
-      setFilter(next.id);
-      setPage('sessions');
+      visit({ selectedKey: missingSelection ? null : selectedKey, filter: next.id, page: 'sessions' });
     }
   }
   function showAll() {
     setRequested(null);
-    setSelectedKey(null);
-    setFilter('all');
-    setToolFilter('');
+    visit({ selectedKey: null, filter: 'all', toolFilter: '', page: 'sessions' });
   }
-  const sidebarAction = sidebarOpen ? '사이드바 접기' : '사이드바 열기';
-  const SidebarIcon = sidebarOpen ? PanelLeftClose : PanelLeftOpen;
+  function moveInHistory(offset: -1 | 1) {
+    setRequested(null);
+    move(offset);
+  }
+  const openSettings = () => visit({ page: 'settings' });
 
   return <TooltipProvider delayDuration={400}><div className="desktop-shell" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
+    <DesktopTitleBar sidebarOpen={sidebarOpen} toggleSidebar={() => setSidebarOpen(open => !open)}
+      canGoBack={canGoBack} canGoForward={canGoForward} move={moveInHistory} openSettings={openSettings} />
     <aside className="session-sidebar" aria-label="세션 탐색">
       <header className="sidebar-brand">
-        <span className="wordmark text-xl" aria-hidden={!sidebarOpen}><span className="brand-symbol"><Terminal size={19} strokeWidth={2.1} aria-hidden="true" /></span><span>Amatta</span></span>
-        <Tooltip><TooltipTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" className="sidebar-trigger" aria-label={sidebarAction}
-            aria-controls="session-list" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(open => !open)} data-sidebar-trigger>
-            <SidebarIcon size={17} aria-hidden="true" />
-          </Button>
-        </TooltipTrigger><TooltipContent side="right">{sidebarAction}</TooltipContent></Tooltip>
+        <span className="wordmark text-xl">
+          <img className="brand-symbol" src={amattaMark} alt={sidebarOpen ? '' : 'Amatta'} />
+          <span>Amatta</span>
+        </span>
       </header>
       <div className="sidebar-navigation">
         <SidebarPageButton icon={Layers2} label="세션" current={page === 'sessions'} collapsed={!sidebarOpen} onClick={() => {
           setRequested(null);
-          if (missingSelection) setSelectedKey(null);
-          setPage('sessions');
+          visit({ selectedKey: missingSelection ? null : selectedKey, page: 'sessions' });
         }} />
       </div>
       <section className="sidebar-list" id="session-list" aria-labelledby="session-list-title" inert={!sidebarOpen}>
@@ -334,9 +332,7 @@ export default function App() {
           onValueChange={value => {
             if (!value) return;
             setRequested(null);
-            setSelectedKey(null);
-            setToolFilter(value === 'all' ? '' : value);
-            setPage('sessions');
+            visit({ selectedKey: null, toolFilter: value === 'all' ? '' : value, page: 'sessions' });
           }}>
           <ToggleGroupItem value="all">모든 도구</ToggleGroupItem>
           {[...tools].sort(([a], [b]) => a.localeCompare(b)).map(([id, name]) =>
@@ -353,7 +349,7 @@ export default function App() {
       <footer className="sidebar-footer">
         <Separator />
         <SidebarPageButton icon={Settings2} label="설정" current={page === 'settings'} collapsed={!sidebarOpen}
-          onClick={() => setPage('settings')} />
+          onClick={openSettings} />
         <div className="sidebar-status" aria-hidden={!sidebarOpen}><ConnectionStatus state={state} /></div>
       </footer>
     </aside>
@@ -377,11 +373,11 @@ export default function App() {
             (requested || missingSelection) && !selected ? <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없어요"
               action="전체 보기" onAction={showAll} /> :
             sessions.length === 0 ? <EmptyState icon={Terminal} title="아직 연결된 세션이 없어요" text="Hook을 등록한 프로젝트에서 Codex나 Claude Code를 열고 메시지를 보내세요."
-              action="연동 설정 확인" onAction={() => setPage('settings')} /> :
+              action="연동 설정 확인" onAction={openSettings} /> :
             !selected ? <EmptyState icon={ListFilter} title="필터에 맞는 세션이 없어요"
               action="전체 보기" onAction={showAll} /> :
             windowVisible && <SelectedSession key={state.runId ?? 'legacy'} identity={selected} runId={state.runId ?? null}
-              capabilities={state.capabilities} showAll={showAll} />}
+              capabilities={state.capabilities} showAll={showAll} terminalRunId={terminalRunId} />}
         </div>
       </div>
     </main>

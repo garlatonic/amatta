@@ -216,6 +216,7 @@ function trimHistory(session) {
 function executionAfter(event, execution) {
   switch (event.kind) {
     case 'prompt-submit':
+    case 'work-resumed':
     case 'tool-start':
     case 'tool-finish': return 'working';
     case 'interrupt': return 'interrupted';

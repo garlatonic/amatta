@@ -41,8 +41,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-personal.mjs
       - name: Type-check, build and package for Windows
-        run: npm.cmd run package:win
+        run: npm.cmd run package:win -- "--config.directories.output=release/Amatta~1 한글"
       - name: Verify package files and bundled Hook tools
-        run: npm.cmd run verify:package -- ./release/win-unpacked
+        run: npm.cmd run verify:package -- "./release/Amatta~1 한글/win-unpacked"
       - name: Exercise the packaged dashboard and widget
-        run: node scripts/verify-dashboard.mjs --packaged ./release/win-unpacked/Amatta.exe
+        run: node scripts/verify-dashboard.mjs --packaged "./release/Amatta~1 한글/win-unpacked/Amatta.exe"

@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, screen, session, shell, Tray } from 'electron';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { createNotificationPolicy } from '../domain/notification-policy.mjs';
 import { createDesktopCollector } from './desktop-collector.mjs';
 import { copyCharacterPrompt, createNativeControls, createSessionNavigation, isSessionIdentity, widgetSnapshot } from './desktop-native.mjs';
@@ -13,20 +13,27 @@ import { createWindowsLoginStart, loginStartArgument } from './windows-login.mjs
 import { activateWindowsTerminal, focusSessionTerminal } from './terminal-focus.mjs';
 
 const pageFile = fileURLToPath(new URL('../../dist/index.html', import.meta.url));
-const pageUrl = pathToFileURL(pageFile).href;
 const icon = fileURLToPath(new URL('./amatta.ico', import.meta.url));
-const dashboardPage = { url: pageUrl, window: null };
-const widgetPage = { url: pageUrl + '?view=widget', window: null };
+const dashboardPage = { search: '', window: null };
+const widgetPage = { search: '?view=widget', window: null };
 let quitting = false;
 let showDashboardOnReady = !process.argv.includes(loginStartArgument);
 const navigation = createSessionNavigation();
 const dashboardBackground = () => nativeTheme.shouldUseDarkColors ? '#181a1c' : '#ffffff';
 
+function isViewUrl(view, address) {
+  const url = URL.parse(address);
+  if (url?.protocol !== 'file:' || url.search !== view.search || url.hash) return false;
+  // Chromium and Node serialize the tilde in Windows short paths differently.
+  try { return fileURLToPath(url) === pageFile; }
+  catch { return false; }
+}
+
 function handle(view, channel, count, action) {
   ipcMain.handle(channel, (event, ...args) => {
     const contents = view.window?.webContents;
     if (quitting || !contents || contents.isDestroyed() || event.sender !== contents ||
-        event.senderFrame !== contents.mainFrame || event.senderFrame.url !== view.url ||
+        event.senderFrame !== contents.mainFrame || !isViewUrl(view, event.senderFrame.url) ||
         args.length !== count) throw new Error('허용되지 않은 화면 요청입니다.');
     return action(...args);
   });
@@ -34,7 +41,7 @@ function handle(view, channel, count, action) {
 
 function send(view, channel, value) {
   const contents = view.window?.webContents;
-  if (!quitting && contents && !contents.isDestroyed() && contents.getURL() === view.url) contents.send(channel, value);
+  if (!quitting && contents && !contents.isDestroyed() && isViewUrl(view, contents.getURL())) contents.send(channel, value);
 }
 
 function createWindow(view, options, preload) {

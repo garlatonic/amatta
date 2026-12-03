@@ -101,7 +101,7 @@ function Personal() {
   const state = data?.state;
   const sessions = [...(state?.sessions ?? [])].sort((a, b) => Number(needsAttention(b)) - Number(needsAttention(a))
     || recentTime(b) - recentTime(a) || sessionKey(a).localeCompare(sessionKey(b)));
-  const chosen = sessions.find(session => sessionKey(session) === selection) ?? sessions[0];
+  const chosen = selection === null ? sessions[0] : sessions.find(session => sessionKey(session) === selection);
   const chosenKey = chosen ? sessionKey(chosen) : null;
   useEffect(() => { if (chosenKey) select(chosenKey); }, [chosenKey]);
   const { toolId, sessionNamespace, nativeSessionId } = chosen ?? {};
@@ -166,7 +166,9 @@ function Personal() {
           : chosen ? detail && sessionKey(detail) === chosenKey ? <SessionDetail session={detail} capabilities={state.capabilities}
             acknowledgeNotices={acknowledgeNotices} copyProjectPath={copyPath} />
             : <p role="status">{detailError ? '세션 기록을 다시 확인하고 있어요.' : '세션 기록을 읽는 중…'}</p>
-          : <section><h1 className="text-2xl font-semibold">아직 연결된 세션이 없어요</h1>
+          : selection !== null ? <section><h1 className="text-2xl font-semibold">선택한 세션을 찾을 수 없어요</h1>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => select(null)}>전체 보기</Button>
+          </section> : <section><h1 className="text-2xl font-semibold">아직 연결된 세션이 없어요</h1>
             <p className="mt-3 text-sm">이미 연결한 프로젝트라면 Codex에서 메시지를 보내세요.</p>
             <details className="mt-6 text-sm"><summary className="cursor-pointer font-medium">새 프로젝트 연결하기</summary>
               <p className="mt-3">관찰할 프로젝트의 PowerShell에서 한 번 실행하세요.</p>

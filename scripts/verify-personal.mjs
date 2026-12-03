@@ -78,8 +78,25 @@ try {
   assert.equal(stop?.title, 'Amatta · 합성');
   assert.equal(stop.body, '응답 종료 신호가 왔어요.');
   assert.deepEqual((await (await fetch(api, { headers })).json()).notices, []);
+  // The old banner can still be clicked after its collector and session are gone.
+  await collector.close();
+  collector = await startCollector(connection, { evidence: 'synthetic' });
+  await hook('project-b', 'UserPromptSubmit');
+  const rowB = page.getByRole('button', { name: /project-b/ });
+  await rowA.waitFor({ state: 'detached' });
+  await rowB.click();
+  await page.getByRole('heading', { name: 'project-b', exact: true }).waitFor();
+  await page.evaluate(() => window.testNotifications[0].onclick());
+  await page.getByRole('heading', { name: '선택한 세션을 찾을 수 없어요' }).waitFor();
+  assert.equal(await rowB.getAttribute('aria-pressed'), 'false');
+  await hook('project-b', 'PermissionRequest');
+  const unreadB = rowB.getByRole('img', { name: '읽지 않은 알림' });
+  await unreadB.waitFor();
+  await page.getByRole('button', { name: '전체 보기' }).click();
+  await page.getByRole('heading', { name: 'project-b', exact: true }).waitFor();
+  await unreadB.waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
-  console.log('Edge 개인 대시보드 · 인증, 새로고침, 두 합성 세션, 종료 알림과 동시 작업, 세션 상세 통과');
+  console.log('Edge 개인 대시보드 · 인증, 두 합성 세션, 알림 클릭과 읽음, 수집기 재시작 후 만료된 알림 검증 통과');
 } finally {
   await browser?.close();
   await host?.close();

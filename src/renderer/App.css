@@ -1,3 +1,8 @@
+/* The sidebar and content panes own scrolling, including when a Select opens. */
+html[data-view="dashboard"], html[data-view="dashboard"] body {
+  height: 100%;
+  overflow: hidden;
+}
 .desktop-shell {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

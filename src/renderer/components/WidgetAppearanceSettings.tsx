@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dice5, ImagePlus, MonitorUp, PanelTop, PawPrint, RefreshCw, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import PetSprite from './PetSprite';
 import type { PetPose, WidgetAppearance } from '../types';
@@ -9,7 +10,7 @@ import CharacterPrompt from './CharacterPrompt';
 
 const foxPoses = [
   ['idle', '대기'], ['working', '작업 중'], ['approval', '승인 요청'], ['input', '입력 요청'],
-  ['stop', '응답 종료 신호'], ['error', '연결 오류'], ['sleepy', '노트북 앞에서 졸기'], ['sulking', '등 돌리기'],
+  ['stop', '응답 종료 신호'], ['error', '연결 오류'], ['sleepy', '졸기'], ['sulking', '기다리기'],
 ] as const;
 
 export default function WidgetAppearanceSettings() {
@@ -96,15 +97,18 @@ export default function WidgetAppearanceSettings() {
         <PetSprite image={appearance.image} pose={appearance.image ? 'idle' : previewPose} label="위젯 캐릭터 미리보기" />
       </div>
       <div className="min-w-0 flex-1 basis-60">
-        {!appearance.image && <label className="mb-2 flex items-center gap-2 text-xs">동작 미리보기
-          <select className="rounded-md border bg-background px-2 py-1 text-foreground" value={previewPose}
-            onChange={event => {
-              const pose = foxPoses.find(([value]) => value === event.target.value);
-              if (pose) setPreviewPose(pose[0]);
-            }}>
-            {foxPoses.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
-        </label>}
+        {!appearance.image && <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor="preview-pose">동작 미리보기</label>
+          <Select value={previewPose} onValueChange={next => {
+            const pose = foxPoses.find(([value]) => value === next);
+            if (pose) setPreviewPose(pose[0]);
+          }}>
+            <SelectTrigger id="preview-pose" className="w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {foxPoses.map(([value, name]) => <SelectItem key={value} value={value}>{name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>}
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" disabled={busy}
             onClick={() => void change(() => ({ image: generateCharacter(appearance.image) }), '새 캐릭터 적용됨')}>

@@ -134,7 +134,7 @@ async function assertAligned(page, selectors) {
 
 async function verifySidebar(page, sessionId) {
   const sidebar = page.getByLabel('세션 탐색');
-  const toggle = sidebar.locator('[data-sidebar-trigger]');
+  const toggle = page.locator('[data-sidebar-trigger]');
   const sessions = sidebar.getByRole('button', { name: '세션', exact: true });
   const settings = sidebar.getByRole('button', { name: '설정', exact: true });
   const workingFilter = sidebar.getByRole('radio', { name: '작업 중' });
@@ -154,7 +154,7 @@ async function verifySidebar(page, sessionId) {
       const width = document.querySelector('.session-sidebar').getBoundingClientRect().width;
       return width > 70 && width < expandedWidth - 1 && document.querySelector('main').clientWidth > mainWidth + 1;
     }, { expandedWidth, mainWidth }, { timeout: 5000 }),
-    sidebar.getByRole('button', { name: '사이드바 접기' }).click(),
+    toggle.click(),
   ]);
   await page.waitForFunction(() => document.querySelector('.session-sidebar').getBoundingClientRect().width <= 60);
   const rail = await sidebar.boundingBox();
@@ -179,13 +179,12 @@ async function verifySidebar(page, sessionId) {
   await page.keyboard.press('Escape');
   await screenshot(page, 'sidebar-collapsed');
 
-  await toggle.press('Tab');
-  assert.ok(await sessions.evaluate(element => element === document.activeElement));
+  await sessions.focus();
   await page.keyboard.press('Tab');
   assert.ok(await settings.evaluate(element => element === document.activeElement), '숨은 필터와 세션 행을 건너뜁니다.');
   await page.keyboard.press('Enter');
   await main.locator('#settings-title').waitFor();
-  await sidebar.getByRole('button', { name: '사이드바 열기' }).waitFor();
+  await page.getByRole('button', { name: '사이드바 열기' }).waitFor();
   const content = page.locator('#workspace-content');
   const scrollPosition = await content.evaluate(element => {
     element.scrollTop = 64;
@@ -204,13 +203,89 @@ async function verifySidebar(page, sessionId) {
     assert.equal(await content.evaluate(element => element.scrollTop), scrollPosition, '접어도 설정의 스크롤 위치가 유지됩니다.');
     await sessions.click();
     await detail.getByText(sessionId, { exact: true }).waitFor();
-    await sidebar.getByRole('button', { name: '사이드바 열기' }).press('Enter');
+    await toggle.press('Enter');
     assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
     assert.ok(await workingFilter.isChecked(), '다시 열면 선택한 필터가 유지됩니다.');
     await sidebar.getByRole('radio', { name: '전체' }).click();
   } finally {
     await page.emulateMedia({ reducedMotion: null });
   }
+}
+
+async function verifyTitleBar(page) {
+  const bar = page.getByRole('banner', { name: '창 제목 표시줄' });
+  const trigger = name => bar.getByRole('menuitem', { name, exact: true });
+  const item = name => page.getByRole('menu').getByRole('menuitem', { name, exact: true });
+  const back = bar.getByRole('button', { name: '뒤로 가기' });
+  const forward = bar.getByRole('button', { name: '앞으로 가기' });
+  assert.deepEqual(await bar.getByRole('menuitem').allTextContents(), ['파일', '편집', '보기', '도움말']);
+  assert.ok(await back.isDisabled() && await forward.isDisabled());
+  if (!rendererOnly) {
+    const layout = await bar.evaluate(header => {
+      const controls = header.querySelector('.titlebar-controls');
+      const safe = navigator.windowControlsOverlay.getTitlebarAreaRect();
+      return { overlay: navigator.windowControlsOverlay.visible,
+        right: controls.getBoundingClientRect().right, safeRight: safe.right,
+        end: header.getBoundingClientRect().right, viewport: innerWidth,
+        dividerY: header.getBoundingClientRect().bottom - parseFloat(getComputedStyle(header).borderBottomWidth),
+        nativeBottom: safe.bottom,
+        drag: getComputedStyle(header).getPropertyValue('app-region'),
+        click: getComputedStyle(controls).getPropertyValue('app-region') };
+    });
+    assert.ok(layout.overlay && layout.right <= layout.safeRight, 'Windows 창 버튼을 위한 공간을 남깁니다.');
+    assert.ok(Math.abs(layout.end - layout.viewport) < 1 && layout.dividerY >= layout.nativeBottom,
+      '창 버튼 바로 아래까지 제목 표시줄의 구분선이 이어져야 합니다. ' + JSON.stringify(layout));
+    assert.deepEqual([layout.drag, layout.click], ['drag', 'no-drag']);
+    const line = await page.screenshot({ clip: { x: 0, y: Math.floor(layout.dividerY) - 1, width: Math.floor(layout.end), height: 4 }, scale: 'device' });
+    const continuous = await bar.evaluate(async (header, { pixels, safeRight }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(pixels)], { type: 'image/png' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0);
+      const image = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+      ctx.fillStyle = getComputedStyle(header).borderBottomColor;
+      ctx.fillRect(0, 0, 1, 1);
+      const expected = ctx.getImageData(0, 0, 1, 1).data;
+      bitmap.close();
+      const samples = [safeRight - 8, safeRight + 8, innerWidth - 12]
+        .map(x => Math.floor(x * canvas.width / Math.floor(header.getBoundingClientRect().width)));
+      return Array.from({ length: image.height }, (_, y) => y).some(y => samples.every(x =>
+        [0, 1, 2].every(c => Math.abs(image.data[4 * (y * image.width + x) + c] - expected[c]) <= 3)));
+    }, { pixels: [...line], safeRight: layout.safeRight });
+    assert.ok(continuous, '창 제어 영역 양쪽에서 같은 색의 하단 구분선을 그립니다.');
+  }
+  await trigger('파일').press('ArrowDown');
+  await item('설정').click();
+  await page.locator('#settings-title').waitFor();
+  if (!rendererOnly) {
+    await page.getByRole('radio', { name: '캐릭터형', exact: true }).click();
+    await page.getByRole('button', { name: '이미지 생성 프롬프트', exact: true }).click();
+    const description = page.getByRole('textbox', { name: '캐릭터 설명', exact: true });
+    await description.fill('테스트 여우');
+    await trigger('편집').click();
+    await item('모두 선택').click();
+    await page.waitForFunction(() => {
+      const input = document.querySelector('#character-description');
+      return document.activeElement === input && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+    });
+    await page.getByRole('radio', { name: '심플형', exact: true }).click();
+    await description.waitFor({ state: 'detached' });
+  }
+  await back.click();
+  await page.getByRole('heading', { name: '아직 연결된 세션이 없어요' }).waitFor();
+  assert.ok(await back.isDisabled());
+  await forward.click();
+  await page.locator('#settings-title').waitFor();
+  assert.ok(await forward.isDisabled());
+  await trigger('도움말').click();
+  await item('Amatta 사용 안내').waitFor();
+  await page.keyboard.press('Escape');
+  await trigger('보기').click();
+  await item('사이드바 접기').click();
+  await bar.getByRole('button', { name: '사이드바 열기' }).click();
+  await back.click();
 }
 
 async function verifyDocumentFont(page) {
@@ -377,7 +452,8 @@ async function verifyMotionCycle(widget, pose, duration) {
     const bounds = viewport.getBoundingClientRect();
     const animation = image.getAnimations()[0];
     const time = animation.currentTime;
-    const { duration, iterations } = animation.effect.getTiming();
+    const { duration: measuredDuration, iterations } = animation.effect.getTiming();
+    const duration = Math.round(measuredDuration);
     const columns = new Set();
     const rows = new Set();
     let aligned = true;
@@ -410,11 +486,11 @@ async function verifyMotionCycle(widget, pose, duration) {
   assert.ok(cycle.repeats);
   assert.ok(cycle.aligned, '각 프레임이 위젯의 같은 영역에 온전히 표시되어야 합니다.');
   assert.deepEqual(cycle.columns, cycle.fox ? [0, 1, 2, 3] : [0, 1, 2, 3, 4, 5]);
-  const poses = cycle.fox ? ['idle', 'working', 'approval', 'input', 'stop', 'error', 'sleepy', 'sulking']
+  const poses = cycle.fox ? ['idle', 'working', 'sulking', 'approval', 'input', 'stop', 'error', 'sleepy']
     : ['idle', 'request', 'stop', 'working'];
   assert.deepEqual(cycle.rows, [poses.indexOf(pose)]);
   if (['request', 'approval', 'input', 'stop', 'sulking'].includes(pose)) {
-    assert.ok(cycle.finalRest >= 1900, '알림 동작 뒤 마지막 자세가 유지되어야 합니다.');
+    assert.ok(cycle.finalRest >= duration * 0.74, '알림 동작 뒤 주기의 약 3/4 동안 마지막 자세가 유지되어야 합니다.');
   }
 }
 
@@ -457,6 +533,7 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   const { page, widget } = dashboard;
   const pet = widget.locator('[data-widget-mode="character"]');
   const detail = page.locator('#session-detail');
+  const unreadDot = session => page.locator('button[data-session-id="' + session.id + '"]').getByRole('img', { name: '읽지 않은 알림' });
   const reaction = kind => widget.locator('[data-reaction="' + kind + '"]').waitFor();
   const target = (kind, session) => waitForBridgeState(
     () => widget.evaluate(() => window.amattaWidget.readState()),
@@ -466,11 +543,11 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   const settings = page.getByRole('button', { name: '설정', exact: true });
   await widget.bringToFront();
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
-  await sendHook(connection, approval, 'PostToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-a' });
+  await sendHook(connection, approval, 'PostToolUse', { turn_id: 'turn-a-initial', tool_name: 'Bash', tool_use_id: 'call-a' });
   const running = pet.locator('[data-widget-speech="working"]');
   await running.filter({ hasText: '작업중... (2개)' }).waitFor();
   await verifyWorkingDots(running);
-  await verifyMotionCycle(widget, 'working', 1200);
+  await verifyMotionCycle(widget, 'working', 960);
   await widget.emulateMedia({ reducedMotion: 'reduce' });
   await running.waitFor();
   assert.deepEqual(await running.locator('[data-working-dots] > span').evaluateAll(points =>
@@ -479,10 +556,14 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   assert.equal(await pet.evaluate(element => element.getAnimations({ subtree: true }).length), 0);
   await widget.emulateMedia({ reducedMotion: 'no-preference' });
 
-  await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
+  await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a-initial', stop_hook_active: false });
   await target('stop', approval);
   await pet.locator('[data-widget-speech="stop"] .widget-parallel-work').filter({ hasText: /^작업 중 1개$/u }).waitFor();
   await screenshot(widget, 'widget-parallel-work', { omitBackground: true, scale: 'css' });
+  await sendHook(connection, approval, 'UserPromptSubmit', { turn_id: 'turn-a' });
+  await running.filter({ hasText: '작업중... (2개)' }).waitFor();
+  await sendHook(connection, approval, 'Stop', { turn_id: 'turn-a', stop_hook_active: false });
+  await target('stop', approval);
   await pet.click();
   await detail.getByText(approval.id, { exact: true }).waitFor();
   await reaction('idle');
@@ -498,19 +579,22 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await summaryIndicator(page, '확인 필요 1개').waitFor();
   await sendHook(connection, approval, 'PostToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-a-resumed' });
   await summaryIndicator(page, '확인 필요 0개').waitFor();
+  await unreadDot(approval).waitFor();
   await running.waitFor();
   await pet.locator('[data-pose="working"]').waitFor();
   assert.equal(await pet.locator('[data-widget-sparkles="amber"]').count(), 0,
     '승인 표시가 사라지면 상세를 열지 않아도 여우가 작업 중 동작으로 돌아갑니다.');
 
-  await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a', tool_name: 'Bash' });
-  await target('request', approval);
-  await sendHook(connection, working, 'Stop', { turn_id: 'turn-b', stop_hook_active: false });
   await page.bringToFront();
   await page.locator('button[data-session-id="' + ended.id + '"]').click();
   await detail.getByText(ended.id, { exact: true }).waitFor();
+  await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a', tool_name: 'Bash' });
   await target('request', approval);
-  await verifyMotionCycle(widget, 'approval', 2680);
+  await sendHook(connection, working, 'Stop', { turn_id: 'turn-b', stop_hook_active: false });
+  await target('request', approval);
+  await unreadDot(approval).waitFor();
+  await unreadDot(working).waitFor();
+  await verifyMotionCycle(widget, 'approval', 2144);
   const speech = pet.locator('[data-widget-speech="request"]');
   assert.match(await speech.innerText(), /승인 요청/u);
   await verifyStars(pet, 'amber');
@@ -533,7 +617,9 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await pet.click();
   await detail.getByText(approval.id, { exact: true }).waitFor();
   await target('stop', working);
-  await verifyMotionCycle(widget, 'stop', 2560);
+  await unreadDot(approval).waitFor({ state: 'detached' });
+  await unreadDot(working).waitFor();
+  await verifyMotionCycle(widget, 'stop', 2048);
   await page.evaluate(() => window.amatta.writeTheme('dark'));
   await verifyThemeApplied(dashboard, 'dark');
   await verifyStars(pet, 'green');
@@ -556,8 +642,9 @@ async function verifyUnseenReactions(dashboard, connection, approval, working, e
   await pet.click();
   await detail.getByText(working.id, { exact: true }).waitFor();
   await reaction('idle');
+  await unreadDot(working).waitFor({ state: 'detached' });
   await pet.locator('[data-widget-speech="idle"]').getByText('대기', { exact: true }).waitFor();
-  await verifyMotionCycle(widget, 'idle', 4000);
+  await verifyMotionCycle(widget, 'idle', 3200);
   await verifySignalColor(detail.getByRole('note').getByText('응답 종료 신호', { exact: true }), 'green');
   await verifySessionBadge(page.locator('button[data-session-id="' + working.id + '"]'), '응답 종료 신호', '--review-dot');
 
@@ -646,14 +733,18 @@ async function verifyFrameArtwork(image) {
   const uniqueFrames = await image.evaluate(image => {
     const canvas = document.createElement('canvas');
     const columns = image.parentElement.dataset.frames === 'fox' ? 4 : 6;
+    const rows = columns === 4 ? 8 : 4;
     const size = image.naturalWidth / columns;
-    canvas.width = canvas.height = size;
+    if (image.naturalHeight !== rows * size) throw new Error('캐릭터 시트의 각 칸은 정사각형이어야 합니다.');
+    canvas.width = canvas.height = 72;
     const pen = canvas.getContext('2d');
-    return Array.from({ length: image.naturalHeight / size }, (_, row) => {
+    return Array.from({ length: rows }, (_, row) => {
       const drawings = new Set();
       for (let column = 0; column < columns; column++) {
-        pen.clearRect(0, 0, size, size);
-        pen.drawImage(image, column * size, row * size, size, size, 0, 0, size, size);
+        pen.clearRect(0, 0, canvas.width, canvas.height);
+        pen.drawImage(image, column * size, row * size, size, size, 0, 0, canvas.width, canvas.height);
+        const pixels = pen.getImageData(0, 0, canvas.width, canvas.height).data;
+        if (!pixels.some((value, i) => i % 4 === 3 && value > 0)) throw new Error('캐릭터 시트에 빈 프레임이 있습니다.');
         drawings.add(canvas.toDataURL());
       }
       return drawings.size;
@@ -714,18 +805,40 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   await verifyWidgetDrag(dashboard, 'bottom-right');
   await widget.waitForFunction(() => {
     const image = document.querySelector('.widget-pet-image');
-    return image?.naturalWidth === 384 && image.naturalHeight === 768;
+    return image?.complete && image.naturalWidth > 0;
   });
   const builtin = await petImage.getAttribute('src');
   await verifyFrameArtwork(petImage);
   // The sidebar test restores the OS preference. CI can have reduced motion enabled.
   await page.bringToFront();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  for (const [pose, duration] of [['input', 2680], ['error', 2400], ['sleepy', 3200], ['sulking', 4200]]) {
-    await page.getByLabel('동작 미리보기').selectOption(pose);
+  const preview = page.getByRole('combobox', { name: '동작 미리보기' });
+  const focusedPose = name => page.getByRole('option', { name, exact: true }).and(page.locator(':focus'));
+  await preview.press('Enter');
+  await focusedPose('대기').waitFor();
+  assert.equal(await page.getByRole('option').count(), 8);
+  await page.keyboard.press('ArrowDown');
+  await focusedPose('작업 중').waitFor();
+  await page.keyboard.press('Escape');
+  await preview.and(page.locator(':focus')).waitFor();
+  assert.equal(await preview.innerText(), '대기');
+  await preview.press('Enter');
+  await focusedPose('대기').waitFor();
+  await page.keyboard.press('ArrowDown');
+  await focusedPose('작업 중').waitFor();
+  await page.keyboard.press('Enter');
+  await verifyMotionCycle(page, 'working', 960);
+  for (const [pose, name, duration] of [
+    ['approval', '승인 요청', 2144], ['input', '입력 요청', 2144],
+    ['stop', '응답 종료 신호', 2048], ['error', '연결 오류', 1920],
+    ['sleepy', '졸기', 2560], ['sulking', '기다리기', 3360],
+  ]) {
+    await preview.click();
+    await page.getByRole('option', { name, exact: true }).click();
     await verifyMotionCycle(page, pose, duration);
   }
-  await page.getByLabel('동작 미리보기').selectOption('idle');
+  await preview.click();
+  await page.getByRole('option', { name: '대기', exact: true }).click();
   assert.equal(await pet.getAttribute('data-reaction'), 'idle', '이전에 수신한 승인 요청을 모션으로 재생하지 않습니다.');
   assert.match(await pet.getAttribute('title'), /작업중 ·/u);
   await pet.locator('[data-pose="approval"]').waitFor();
@@ -756,7 +869,7 @@ async function verifyWidgetAppearance(dashboard, directory, connection, approval
   });
   const generated = await petImage.getAttribute('src');
   await verifyFrameArtwork(petImage);
-  await verifyMotionCycle(widget, 'idle', 4000);
+  await verifyMotionCycle(widget, 'idle', 3200);
   await simple.click();
   await widget.locator('button[data-widget-mode="simple"]').waitFor();
   await verifyWidgetSize(dashboard, 320, 48);
@@ -1015,11 +1128,13 @@ async function verify() {
     await assertAligned(page, ['.context-title', '.shell-empty h1']);
     await assertAligned(page, ['#session-list-title', '.sidebar-notice']);
     await screenshot(page, 'empty');
+    stage = '데스크톱 제목 표시줄과 메뉴·방문 기록';
+    await verifyTitleBar(page);
 
     stage = '동일 경로 세션 구분, 정렬 및 필터';
-    await sendHook(connection, approval, 'UserPromptSubmit', { turn_id: 'turn-a' });
-    await sendHook(connection, approval, 'PreToolUse', { turn_id: 'turn-a', tool_name: 'Bash', tool_use_id: 'call-a' });
-    await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a', tool_name: 'Bash' });
+    await sendHook(connection, approval, 'UserPromptSubmit', { turn_id: 'turn-a-initial' });
+    await sendHook(connection, approval, 'PreToolUse', { turn_id: 'turn-a-initial', tool_name: 'Bash', tool_use_id: 'call-a' });
+    await sendHook(connection, approval, 'PermissionRequest', { turn_id: 'turn-a-initial', tool_name: 'Bash' });
     await sendHook(connection, working, 'UserPromptSubmit', { turn_id: 'turn-b' });
     await sendHook(connection, ended, 'SessionEnd');
     const row = (session) => page.locator(`button[data-session-id="${session.id}"]`);
@@ -1033,6 +1148,14 @@ async function verify() {
     }
     await row(approval).click();
     const detail = page.locator('#session-detail');
+    await detail.getByText(approval.id, { exact: true }).waitFor();
+    await row(working).click();
+    await detail.getByText(working.id, { exact: true }).waitFor();
+    await page.getByRole('button', { name: '뒤로 가기' }).click();
+    await detail.getByText(approval.id, { exact: true }).waitFor();
+    await row(ended).click();
+    assert.ok(await page.getByRole('button', { name: '앞으로 가기' }).isDisabled());
+    await row(approval).click();
     await verifySignalColor(detail.getByRole('note').getByText('승인 요청', { exact: true }), 'amber');
     await verifySessionBadge(row(approval), '승인 요청', '--attention-dot');
     await verifySessionBadge(row(working), '작업 중', '--working-dot');
@@ -1041,8 +1164,8 @@ async function verify() {
     await firstFont(page.getByLabel('세션 필터').getByRole('radio', { name: '전체', exact: true }));
     if (rendererOnly) await verifyKoreanGlyphs(page);
     const contentEdges = ['.context-title', '#detail-title', '#requests-heading', '#activity-heading', '#session-detail > [data-slot="separator"]'];
-    const sidebarEdges = ['.sidebar-brand', '.sidebar-navigation', '#session-list-title', '.shell-filters', '.session-row', '.sidebar-footer'];
-    const sidebarLabels = ['.wordmark > span:last-child', '.shell-navigation-item > span', '.sidebar-footer .shell-connection > span:nth-child(2)'];
+    const sidebarEdges = ['.sidebar-navigation', '#session-list-title', '.shell-filters', '.session-row', '.sidebar-footer'];
+    const sidebarLabels = ['.shell-navigation-item > span', '.sidebar-footer .shell-connection > span:nth-child(2)'];
     const rowLabels = ['.session-name-line strong', '.session-path', '.session-identity', '.session-event'];
     await assertAligned(page, contentEdges);
     await assertAligned(page, sidebarEdges);
@@ -1143,7 +1266,7 @@ async function verify() {
     await verifyThemeApplied(dashboard, 'dark');
     assert.notEqual(await stopBubble.evaluate(b => getComputedStyle(b).backgroundColor), lightBubble,
       '캐릭터 말풍선에도 선택한 테마가 표시되어야 합니다.');
-    for (const [name, checked] of [['전체 알림 일시 정지', true], ['응답 종료 신호', false], ['알림 상세 요약', true]]) {
+    for (const [name, checked] of [['전체 알림 일시 정지', true], ['응답 종료 신호', false]]) {
       const control = page.getByRole('switch', { name, exact: true });
       assert.equal(await control.isChecked(), !checked);
       await control.focus();
@@ -1193,7 +1316,6 @@ async function verify() {
     await page.getByRole('switch', { name: '전체 알림 일시 정지', checked: true }).waitFor({ state: 'attached' });
     await summaryIndicator(page, '알림 일시 정지 중').waitFor();
     assert.equal(await page.getByRole('switch', { name: '응답 종료 신호', exact: true }).isChecked(), false);
-    assert.equal(await page.getByRole('switch', { name: '알림 상세 요약', exact: true }).isChecked(), true);
     stage = '세션별 요약·상세 분리와 보관 한도 표시';
     await verifyRetainedDetail(page, connection, working);
     stage = '같은 ID를 가진 Codex·Claude Code 세션의 도구 필터와 상세';

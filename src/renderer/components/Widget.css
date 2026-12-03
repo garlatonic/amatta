@@ -31,6 +31,7 @@ html[data-view="widget"] #root {
   box-shadow: none;
 }
 .widget-pet-sprite {
+  --playback-cycle: calc(var(--cycle, 4000ms) / 1.25);
   position: relative;
   display: block;
   overflow: hidden;
@@ -58,12 +59,13 @@ html[data-view="widget"] #root {
   image-rendering: pixelated;
 }
 .widget-pet-sprite[data-pose="working"] { --pose-top: -100%; --cycle: 1200ms; }
-.widget-pet-sprite[data-pose="approval"] { --pose-top: -200%; --cycle: 2680ms; --still-frame: -300%; }
-.widget-pet-sprite[data-pose="input"] { --pose-top: -300%; --cycle: 2680ms; --still-frame: -200%; }
-.widget-pet-sprite[data-pose="stop"] { --pose-top: -400%; --cycle: 2560ms; --still-frame: -300%; }
-.widget-pet-sprite[data-pose="error"] { --pose-top: -500%; --cycle: 2400ms; --still-frame: -200%; }
-.widget-pet-sprite[data-pose="sleepy"] { --pose-top: -600%; --cycle: 3200ms; --still-frame: -200%; }
-.widget-pet-sprite[data-pose="sulking"] { --pose-top: -700%; --cycle: 4200ms; --still-frame: -300%; }
+.widget-pet-sprite[data-pose="sulking"] { --pose-top: -200%; --cycle: 4200ms; --still-frame: -300%; }
+.widget-pet-sprite[data-pose="approval"] { --pose-top: -300%; --cycle: 2680ms; --still-frame: -300%; }
+.widget-pet-sprite[data-pose="input"] { --pose-top: -400%; --cycle: 2680ms; --still-frame: -200%; }
+.widget-pet-sprite[data-pose="request"] { --cycle: 2680ms; }
+.widget-pet-sprite[data-pose="stop"] { --pose-top: -500%; --cycle: 2560ms; --still-frame: -300%; }
+.widget-pet-sprite[data-pose="error"] { --pose-top: -600%; --cycle: 2400ms; --still-frame: -200%; }
+.widget-pet-sprite[data-pose="sleepy"] { --pose-top: -700%; --cycle: 3200ms; --still-frame: -200%; }
 .widget-signal-line { display: inline-flex; align-items: center; gap: 5px; }
 .widget-pet-speech[data-parallel] {
   flex-direction: column;
@@ -187,10 +189,10 @@ html[data-view="widget"] #root {
 
 @media (prefers-reduced-motion: no-preference) {
   .widget-pet-sprite[data-frames="fox"] .widget-pet-image {
-    animation: fox-cycle var(--cycle, 4000ms) steps(4, end) infinite;
+    animation: fox-cycle var(--playback-cycle) steps(4, end) infinite;
   }
   .widget-pet-sprite[data-frames="fox"][data-pose="idle"] .widget-pet-image {
-    animation: fox-blink 4s step-end infinite;
+    animation: fox-blink var(--playback-cycle) step-end infinite;
   }
   .widget-pet-sprite[data-frames="fox"]:is([data-pose="approval"], [data-pose="input"], [data-pose="stop"], [data-pose="sulking"]) .widget-pet-image {
     animation-name: fox-gesture;
@@ -207,16 +209,16 @@ html[data-view="widget"] #root {
   .widget-pet-star:nth-child(2) { animation-delay: -.9s; }
   .widget-pet-star:last-child { animation-delay: -1.7s; }
   .widget-pet-sprite[data-frames="sheet"][data-pose="idle"] .widget-pet-image {
-    animation: pet-idle 4s step-end infinite;
+    animation: pet-idle var(--playback-cycle) step-end infinite;
   }
   .widget-pet-sprite[data-frames="sheet"][data-pose="working"] .widget-pet-image {
-    animation: pet-working 1200ms steps(6, end) infinite;
+    animation: pet-working var(--playback-cycle) steps(6, end) infinite;
   }
   .widget-pet-sprite[data-frames="sheet"][data-pose="request"] .widget-pet-image {
-    animation: pet-request 2680ms steps(5, end) infinite;
+    animation: pet-request var(--playback-cycle) steps(5, end) infinite;
   }
   .widget-pet-sprite[data-frames="sheet"][data-pose="stop"] .widget-pet-image {
-    animation: pet-stop 2560ms steps(5, end) infinite;
+    animation: pet-stop var(--playback-cycle) steps(5, end) infinite;
   }
 }
 @keyframes working-dot {
@@ -255,7 +257,7 @@ html[data-view="widget"] #root {
   70% { left: -400%; }
   73% { left: -500%; }
 }
-/* Each reaction plays once, then holds its final drawing for two seconds. */
+/* Each reaction holds its final frame until the next cycle. */
 @keyframes pet-request {
   0% { left: 0; }
   25.4%, 100% { left: -500%; }

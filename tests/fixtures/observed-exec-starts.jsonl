@@ -1,0 +1,4 @@
+{"run":3,"projectAlias":"project-b","event":{"type":"thread.started","thread_id":"thread-1"}}
+{"run":1,"projectAlias":"project-a","event":{"type":"thread.started","thread_id":"thread-2"}}
+{"run":2,"projectAlias":"project-a","event":{"type":"thread.started","thread_id":"thread-3"}}
+{"run":4,"projectAlias":"project-c","event":{"type":"thread.started","thread_id":"thread-4"}}

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="508 214 480 480" width="480" height="480">
+  <title>Amatta</title>
+  <defs>
+    <linearGradient id="fur" x2="0.8" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#e16a30"/>
+      <stop offset="1" stop-color="#d55b27"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#fur)" d="M643 265h211c68 0 110 44 110 109v79c0 23-5 40-14 57-1 72-68 125-184 132-6 1-7-3-3-7 19-21 29-36 29-51 0-15-11-23-28-23H643c-69 0-112-41-112-106v-79c0-68 44-111 112-111Z"/>
+  <path fill="#fff1d9" d="M833 560c-2-44 34-73 88-86 7-2 9 1 12 9 12 33 4 62-21 86-5 5-8 3-8-4v-15c0-9-4-9-12-2l-15 12c-7 4-10 1-8-7l2-13c1-10-4-12-12-7-10 6-17 17-26 27Z"/>
+</svg>

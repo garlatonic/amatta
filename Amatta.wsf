@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<job id="Amatta">
+<script language="JScript"><![CDATA[
+var files = new ActiveXObject("Scripting.FileSystemObject");
+var shell = new ActiveXObject("WScript.Shell");
+var root = files.GetParentFolderName(WScript.ScriptFullName);
+var log;
+try {
+    shell.CurrentDirectory = root;
+    if (WScript.Arguments.length === 1 && WScript.Arguments.Item(0) === "--create-shortcut") {
+        var shortcut = shell.CreateShortcut(files.BuildPath(root, "Amatta.lnk"));
+        shortcut.TargetPath = files.BuildPath(files.GetSpecialFolder(1).Path, "wscript.exe");
+        shortcut.Arguments = '"' + WScript.ScriptFullName + '"';
+        shortcut.WorkingDirectory = root;
+        shortcut.IconLocation = files.BuildPath(root, "src\\main\\amatta.ico") + ",0";
+        shortcut.Description = "Amatta 대시보드 열기";
+        shortcut.Save();
+        WScript.Quit(0);
+    }
+    log = files.BuildPath(files.GetSpecialFolder(2).Path, "Amatta-" + files.GetTempName() + ".log");
+    files.CreateTextFile(log, false).Close();
+    var env = shell.Environment("Process");
+    env("AMATTA_BUILD_LOG") = log;
+    var cmd = files.BuildPath(files.GetSpecialFolder(1).Path, "cmd.exe");
+    var result = shell.Run('"' + cmd + '" /d /c .\\Amatta.cmd --prepare', 0, true);
+    if (result !== 0) throw new Error("빌드 또는 Electron 준비에 실패했습니다. (종료 코드 " + result + ")");
+
+    var dist = env("ELECTRON_OVERRIDE_DIST_PATH") || "node_modules\\electron\\dist";
+    var exe = files.BuildPath(dist, "electron.exe");
+    if (!files.FileExists(exe)) throw new Error("Electron 실행 파일을 찾을 수 없습니다.");
+    // ShellExecute takes the filename and working directory separately, including paths with spaces.
+    new ActiveXObject("Shell.Application").ShellExecute(files.GetAbsolutePathName(exe), ".", root, "open", 1);
+} catch (error) {
+    WScript.Echo("Amatta를 열지 못했습니다.\n\n" + error.message +
+        (log && files.FileExists(log) ? "\n\n빌드 로그: " + log : ""));
+    WScript.Quit(1);
+}
+try { files.DeleteFile(log); } catch (ignored) {}
+]]></script>
+</job>

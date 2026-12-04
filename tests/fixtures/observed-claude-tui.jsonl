@@ -1,0 +1,9 @@
+{"toolId":"claude-code","nativeSessionId":"session-a","nativeTurnId":"turn-a","sourceEvent":"UserPromptSubmit","kind":"prompt-submit","attention":"none","waiting":"unknown","execution":"working"}
+{"toolId":"claude-code","nativeSessionId":"session-a","nativeTurnId":"turn-a","sourceEvent":"Elicitation","kind":"input-signal","attention":"input","waiting":"unknown","execution":"unknown"}
+{"toolId":"claude-code","nativeSessionId":"session-a","nativeTurnId":"turn-a","sourceEvent":"Stop","kind":"stop-signal","attention":"review","waiting":"unknown","execution":"unknown"}
+{"toolId":"claude-code","nativeSessionId":"session-b","nativeTurnId":"turn-b","sourceEvent":"UserPromptSubmit","kind":"prompt-submit","attention":"none","waiting":"unknown","execution":"working"}
+{"toolId":"claude-code","nativeSessionId":"session-b","nativeTurnId":"turn-b","sourceEvent":"PreToolUse","kind":"tool-start","attention":"none","waiting":"unknown","execution":"working"}
+{"toolId":"claude-code","nativeSessionId":"session-b","nativeTurnId":"turn-b","sourceEvent":"PermissionRequest","kind":"approval-signal","attention":"approval","waiting":"unknown","execution":"unknown"}
+{"toolId":"claude-code","nativeSessionId":"session-b","nativeTurnId":"turn-b","sourceEvent":"Elicitation","kind":"input-signal","attention":"input","waiting":"unknown","execution":"unknown"}
+{"toolId":"claude-code","nativeSessionId":"session-b","nativeTurnId":"turn-b","sourceEvent":"PostToolUse","kind":"tool-finish","attention":"none","waiting":"unknown","execution":"working"}
+{"toolId":"claude-code","nativeSessionId":"session-b","nativeTurnId":"turn-b","sourceEvent":"Stop","kind":"stop-signal","attention":"review","waiting":"unknown","execution":"unknown"}

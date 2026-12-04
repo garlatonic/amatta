@@ -1,0 +1,13 @@
+/node_modules/
+/dist/
+/dist-personal/
+/Amatta.lnk
+/release/
+hooks.json.amatta-*.bak
+hooks.json.amatta-install.json
+hooks.json.amatta.lock
+hooks.json.*.tmp
+.claude/settings.local.json
+.claude/settings.local.json.amatta-*
+.claude/settings.local.json.amatta.lock
+.claude/settings.local.json.*.tmp

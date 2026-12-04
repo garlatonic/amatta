@@ -1,0 +1,119 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@font-face {
+  font-family: "Pretendard Variable";
+  src: url("./assets/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --background: #fff;
+  --foreground: #202020;
+  --popover: #fff;
+  --popover-foreground: var(--foreground);
+  --primary: #242424;
+  --primary-foreground: #fff;
+  --secondary: #f1f1f1;
+  --secondary-foreground: #373737;
+  --muted: #f5f5f5;
+  --muted-foreground: #646464;
+  --accent: #ececec;
+  --accent-foreground: var(--foreground);
+  --destructive: #ab2727;
+  --border: #e5e5e5;
+  --input: #d6d6d6;
+  --ring: #707070;
+  --sidebar: #f8f8f8;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: #ececec;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: #e6e6e6;
+  --attention: #7d4d12;
+  --attention-bg: #faf0da;
+  --attention-border: #e9dac1;
+  --review: #2d673e;
+  --review-bg: #e9f6e5;
+  --review-border: #abcda6;
+  --attention-dot: #bc8b00;
+  --review-dot: #42934e;
+  --working-dot: #248486;
+  --connection-unknown: #a07c52;
+  --connection-active: #53826a;
+  --radius: 0.625rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #181a1c;
+    --foreground: #efefed;
+    --popover: #292c2e;
+    --primary: #efefed;
+    --primary-foreground: #202223;
+    --secondary: #303436;
+    --secondary-foreground: #e5e6e4;
+    --muted: #272a2d;
+    --muted-foreground: #b3b8ba;
+    --accent: #353a3d;
+    --destructive: #ff9991;
+    --border: #3c4144;
+    --input: #686e72;
+    --ring: #cbd2d5;
+    --sidebar: #202325;
+    --sidebar-accent: #34393b;
+    --sidebar-border: #414749;
+    --attention: #f5cc80;
+    --attention-bg: #392f20;
+    --attention-border: #6c5531;
+    --review: #abe09d;
+    --review-bg: #20372e;
+    --review-border: #497252;
+    --attention-dot: #ecc04b;
+    --review-dot: #7bcf86;
+    --working-dot: #69c3c4;
+    --connection-unknown: #c49c69;
+    --connection-active: #82c49d;
+  }
+}
+
+@theme inline {
+  --font-sans: "Pretendard Variable", "Malgun Gothic", sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--background);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-attention: var(--attention);
+  --color-review: var(--review);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background font-sans text-foreground; }
+  code { font-family: inherit; font-variant-numeric: tabular-nums; }
+}

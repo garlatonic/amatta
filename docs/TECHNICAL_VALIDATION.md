@@ -31,7 +31,9 @@ Windows x64에서 [빌드 스크립트](../scripts/chatgpt/build-probe.ps1)로 �
 
 MSIX를 다시 만들 때는 Windows PowerShell에서 `.\scripts\chatgpt\build-probe.ps1 -MakeAppx '설치된 Windows SDK의 x64 makeappx.exe 경로'`를 사용한다. 이 PC에서는 Microsoft MakeAppx 10.0.26100.8249로 빌드한 MSIX의 패키지 ID, 알림 읽기 권한, 파일 목록과 실행 파일·로고의 해시를 확인했다. 테스트 MSIX의 이름은 `Amatta.ChatGPTNotificationProbe.Test`다. 이 패키지를 모든 사용자에서 정리하려면 관리자 PowerShell에서 `Get-AppxPackage -AllUsers -Name Amatta.ChatGPTNotificationProbe.Test | Remove-AppxPackage -AllUsers`를 실행한다.
 
-이 PC에서 `npm.cmd run test:chatgpt:listener`로 관리자 승인을 거쳐 테스트 MSIX 등록에 성공했다. 설치 경로에서 `NotificationProbe.exe`가 실행 중인 것도 확인했다. 개발자 모드 변경 없이 준비한 환경이며 실제 알림 수신은 일반 채팅 실험 결과로 별도 판정한다.
+이 PC에서 `npm.cmd run test:chatgpt:listener`로 관리자 승인을 거쳐 테스트 MSIX 등록에 성공했다. 설치 경로에서 `NotificationProbe.exe`가 실행됐고, 사용자가 접근을 허용한 검증 창에서 새 ChatGPT 알림을 기다리는 상태를 확인했다.
+
+2026-12-04의 일반 채팅 실험 1회에서 사용자는 응답 후 Windows 알림 센터에 새 ChatGPT 알림이 없었다고 보고했다. 검증 창에는 0건이었고 ChatGPT 발신자의 마지막 등록 시각은 전날 그대로였다. Windows 알림 서비스 두 개는 실행 중이었다. 이번 실험은 일반 채팅의 알림 발신이나 리스너 실수신을 입증하지 않는다. 같은 조건에서 Windows 알림 센터에 실제로 도착한 ChatGPT 알림을 확보해 다시 대조해야 한다.
 
 **개발용 패키지 등록이 허용된 Windows x64 PC**에서는 기존 ZIP 방식도 쓸 수 있다. 소스를 직접 빌드할 경우 저장소 루트의 Windows PowerShell로 실행한다.
 

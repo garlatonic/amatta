@@ -49,8 +49,9 @@ jobs:
       - name: Install and launch the release candidate
         if: startsWith(github.head_ref, 'release/v')
         run: |
-          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $version = (Get-Content -Encoding UTF8 -Raw package.json | ConvertFrom-Json).version
           $setup = Get-Item -LiteralPath "release/Amatta~1 한글/Amatta-Setup-$version-x64.exe"
+          if ($setup.VersionInfo.ProductVersion -ne $version) { throw "Installer version differs from package.json" }
           $installer = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
           if ($installer.ExitCode -ne 0) { throw "Installer exited with code $($installer.ExitCode)" }
           $installed = Join-Path $env:LOCALAPPDATA 'Programs/Amatta/Amatta.exe'

@@ -35,6 +35,8 @@ npm.cmd start
 
 앱을 처음 열면 **수집기 연결됨**과 빈 세션 목록이 보일 수 있어요. 아래에서 작업할 프로젝트를 하나 연결하고 CLI에 첫 메시지를 보내 보세요.
 
+**ChatGPT Windows 알림을 시험하려면** Amatta를 켜 둔 채 저장소 폴더의 다른 터미널에서 `npm.cmd run test:chatgpt`를 실행하세요. 일반 채팅을 다른 창에 둔 상태에서 응답을 받은 뒤 `Win + N`에서 새 알림이 보였는지 입력하면 됩니다. 검증 도구로 같은 알림을 수신하는 절차는 [Windows 알림 검증 기록](docs/TECHNICAL_VALIDATION.md#1단계-검증-도구와-재현-방법)에 있습니다.
+
 ## 첫 프로젝트 연결하기
 
 아래는 PowerShell 기준입니다. 명령 프롬프트를 쓰신다면 각 단계를 CMD 명령으로 따라갈 수 있습니다. [Windows CMD 연결 안내](docs/PROJECT_SETUP.md)

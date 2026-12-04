@@ -17,6 +17,8 @@
     "prepackage:win": "npm run build",
     "package:win": "electron-builder --config electron-builder.config.mjs --win nsis --x64 --publish never",
     "test": "node --test",
+    "test:chatgpt": "node scripts/chatgpt/check-notification.mjs",
+    "test:chatgpt:listener": "powershell.exe -NoProfile -File scripts/chatgpt/open-probe.ps1",
     "preverify:desktop": "npm run build",
     "verify:desktop": "node scripts/verify-dashboard.mjs",
     "verify:package": "node scripts/verify-package.mjs"

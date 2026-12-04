@@ -25,7 +25,15 @@ Windows x64에서 [빌드 스크립트](../scripts/chatgpt/build-probe.ps1)로 �
 
 빌드된 실행 파일의 알림 판정 코드에 합성 입력 6건을 주입했다. 시작 전 알림을 제외하고 새 알림을 수용했으며, 같은 시각을 다른 시간대로 전달한 중복도 제외했다. 같은 ID의 새 시각과 같은 시각의 다른 ID는 각각 수용했고, 재시작 전 알림은 제외했다. 매니페스트의 알림 읽기 권한 선언과 로고 3종의 크기도 확인했다.
 
-실수신은 개발용 패키지 등록이 허용된 별도의 Windows x64 PC에서 확인하기로 했다. 그 PC에서 소스를 빌드할 경우 저장소 루트의 Windows PowerShell로 실행한다.
+**현재 PC에서 알림 발신 확인.** Amatta를 실행한 채 별도 터미널에서 `npm.cmd run test:chatgpt`를 실행한다. 일반 채팅에 질문을 보내고 다른 창으로 전환한 뒤, Windows 알림 센터에서 직접 본 결과를 입력한다. 이 명령은 ChatGPT 발신자의 `LastNotificationAddedTime`을 전후 한 번씩 읽어 보조 자료로 표시한다. 해당 값만으로 어느 대화가 알림을 보냈는지는 알 수 없다. `npm.cmd run test:chatgpt -- --status`는 현재 시각 기록만 조회한다. 사용자 계정에서 조회와 대화형 테스트 창 실행을 확인했다.
+
+**Windows 11 x64에서 수신 도구 실행.** `release/Amatta-ChatGPT-Notification-Probe-x64.msix`가 준비된 프로젝트에서 `npm.cmd run test:chatgpt:listener`를 실행한다. 전용 패키지가 없으면 Windows가 모든 사용자용 설치에 관리자 승인을 요청한다. 설치 후 검증 창의 **알림 읽기 시작**을 눌러 알림 접근을 허용할 수 있다. 아래의 실험 순서로 Windows 알림 센터와 검증 창을 대조한다. 일반 채팅의 출력 문구와 시스템 알림 내용은 수집하지 않는다. [Microsoft의 Windows 11 테스트 패키지 설치 안내](https://learn.microsoft.com/windows/msix/package/unsigned-package)
+
+MSIX를 다시 만들 때는 Windows PowerShell에서 `.\scripts\chatgpt\build-probe.ps1 -MakeAppx '설치된 Windows SDK의 x64 makeappx.exe 경로'`를 사용한다. 이 PC에서는 Microsoft MakeAppx 10.0.26100.8249로 빌드한 MSIX의 패키지 ID, 알림 읽기 권한, 파일 목록과 실행 파일·로고의 해시를 확인했다. 테스트 MSIX의 이름은 `Amatta.ChatGPTNotificationProbe.Test`다. 이 패키지를 모든 사용자에서 정리하려면 관리자 PowerShell에서 `Get-AppxPackage -AllUsers -Name Amatta.ChatGPTNotificationProbe.Test | Remove-AppxPackage -AllUsers`를 실행한다.
+
+이 PC에서 `npm.cmd run test:chatgpt:listener`로 관리자 승인을 거쳐 테스트 MSIX 등록에 성공했다. 설치 경로에서 `NotificationProbe.exe`가 실행 중인 것도 확인했다. 개발자 모드 변경 없이 준비한 환경이며 실제 알림 수신은 일반 채팅 실험 결과로 별도 판정한다.
+
+**개발용 패키지 등록이 허용된 Windows x64 PC**에서는 기존 ZIP 방식도 쓸 수 있다. 소스를 직접 빌드할 경우 저장소 루트의 Windows PowerShell로 실행한다.
 
 ```powershell
 .\scripts\chatgpt\build-probe.ps1

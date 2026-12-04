@@ -35,6 +35,8 @@ MSIX를 다시 만들 때는 Windows PowerShell에서 `.\scripts\chatgpt\build-p
 
 2026-12-04의 일반 채팅 실험 1회에서 사용자는 응답 후 Windows 알림 센터에 새 ChatGPT 알림이 없었다고 보고했다. 검증 창에는 0건이었고 ChatGPT 발신자의 마지막 등록 시각은 전날 그대로였다. Windows 알림 서비스 두 개는 실행 중이었다. 이번 실험은 일반 채팅의 알림 발신이나 리스너 실수신을 입증하지 않는다. 같은 조건에서 Windows 알림 센터에 실제로 도착한 ChatGPT 알림을 확보해 다시 대조해야 한다.
 
+사용자는 ChatGPT의 응답 완료 알림을 **항상**으로 설정했다고 확인했다. Windows에서 ChatGPT 앱 ID로 조회한 `ToastNotifier.Setting`은 `Enabled`였다. 대조 실험에서는 등록된 Amatta 발신자로 진단 알림 한 건을 보내고 그 알림의 고유 태그와 그룹이 Amatta의 Windows 알림 기록에 들어간 것을 확인했다. 이 대조 결과의 범위는 Amatta의 발신과 Windows 알림 센터까지다. ChatGPT 발신자만 표시하는 검증 창은 별도로 확인해야 한다.
+
 **개발용 패키지 등록이 허용된 Windows x64 PC**에서는 기존 ZIP 방식도 쓸 수 있다. 소스를 직접 빌드할 경우 저장소 루트의 Windows PowerShell로 실행한다.
 
 ```powershell

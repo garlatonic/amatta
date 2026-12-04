@@ -550,6 +550,14 @@ Windows x64용 사용자별 NSIS 설치 파일은 `npm.cmd run package:win`으�
 
 Claude의 상용 서비스 응답 검증은 보류했다. 현재 대화형 검증 결과는 루프백 서버가 모델 응답을 고정한 환경에 적용한다. 다른 승인 종류와 MCP URL 입력, 대화 재개·강제 종료는 미검증이다. [기술 검증 기록](docs/TECHNICAL_VALIDATION.md#5단계-claude-code)
 
+### 후속 검증 — ChatGPT Windows 앱 알림
+
+1. 일반 채팅을 백그라운드에서 실행하고, Windows 알림 센터와 검증 도구에서 같은 새 ChatGPT 알림을 확인한다. 읽기 권한 거절·철회, 시작 전에 있던 알림과 반복 조회도 점검한다.
+2. 실수신을 확인한 조건에서 Amatta 설정에 선택형 수집을 추가한다. 발신 앱과 알림 도착만 기록한다.
+3. 설치본의 여우 위젯에서 새 알림당 한 번 표시되는지 확인한다. CLI 세션과의 연결에는 별도의 원천 세션 식별 근거가 필요하다.
+
+진행 상황은 [이슈 #11](https://github.com/garlatonic/amatta/issues/11)과 [Windows 실측 기록](docs/TECHNICAL_VALIDATION.md#chatgpt-windows-앱-알림-수집-가능성--2026-12-04)에 남긴다.
+
 ## 11. 완료 기준
 
 아래는 구현 후 확인할 MVP 수용 기준이다. 0단계에서 얻은 부분 근거와 아직 필요한 실험은 [기술 검증 기록](docs/TECHNICAL_VALIDATION.md)에 정리한다.

@@ -6,6 +6,43 @@
 
 1단계에서 기존 기록을 상태 저장소에 재생한 결과와 합성 검증은 [1단계 검증](#1단계-수집기와-상태-관리)에 정리했다.
 
+## ChatGPT Windows 앱 알림 수집 가능성 · 2026-12-04
+
+Windows 26H2에서 Amatta 1.0.0의 기존 수집기와 ChatGPT 패키지 `OpenAI.Codex` 버전 `26.1123.12889.0`을 확인했다.
+
+| 대상과 수집 경로 | 이 PC에서 확인한 결과 | 지원 판단 |
+| --- | --- | --- |
+| 로컬 Work·Codex 작업의 프로젝트 Hook | 실행 중인 Amatta 수집기에서 `evidence=live`와 이번 Codex 세션 ID의 일치를 확인했다. 이 세션에서 `PreToolUse`, `PostToolUse`, `PermissionRequest`를 수신했다. | 일부 지원. Hook이 연결된 로컬 프로젝트에서 도구 활동과 승인 요청 신호를 확인했다. 이번 실험에서 데스크톱 응답 종료 배너와 `Stop`의 대응은 미검증이다. |
+| ChatGPT가 Windows 알림 센터에 보낸 알림 | 실제 사용자 계정의 `Get-StartApps`에서 ChatGPT의 앱 ID가 `OpenAI.Codex_2p2nqsd0c76g0!App`이었다. Windows 알림 발신자 설정에서 같은 ID에 `LastNotificationAddedTime` 값이 있었다. | Amatta 실수신 미검증. 발신자 기록만으로 알림을 발생시킨 대화나 종류를 알 수 없다. |
+
+OpenAI는 로컬에서 실행·조정되는 Work와 Codex의 Hook을 지원한다. 데스크톱 설정에서는 턴 완료 알림을 항상 표시하거나 앱이 백그라운드일 때만 표시하도록 설정할 수 있고, 승인·질문 알림도 조절할 수 있다. 일반 채팅의 모든 응답에 Windows 알림이 생기는지는 미검증이다. [로컬·클라우드 Hook 적용 범위](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration) · [ChatGPT 데스크톱 알림 설정](https://learn.chatgpt.com/docs/notifications)
+
+Windows 알림 수신을 검증하려면 패키지 매니페스트에 `userNotificationListener`를 선언하고, UI에서 사용자의 알림 읽기 동의를 받아야 한다. 권한은 다른 앱의 알림에도 적용되므로, 실험에서는 내용에 접근하기 전에 ChatGPT 앱 ID로 거르고 도착 시각과 알림 ID만 비교한다. 현재 NSIS 배포에는 리스너가 없다. 다음 검증은 일반 채팅에서 응답을 한 번 받은 뒤 Windows 알림 센터와 리스너 양쪽에 같은 새 알림이 나타나는지 대조하는 것이다. [Microsoft 알림 리스너](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener) · [기존 설치 프로그램에 패키지 ID 추가](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps-overview)
+
+### 1단계 검증 도구와 재현 방법
+
+Windows x64에서 [빌드 스크립트](../scripts/chatgpt/build-probe.ps1)로 개발용 패키지를 생성했다. .NET Framework의 C# 컴파일러와 Windows 메타데이터를 사용한다. 패키지 ID는 `Amatta.ChatGPTNotificationProbe`다. 실제 사용자 계정에서 등록을 시도했으나, 이 PC의 Windows가 서명되지 않은 개발용 패키지를 `0x80073CFF`로 차단했다. 권한 대화상자, 허용·거절·철회, 일반 채팅 알림 실수신은 미검증이다.
+
+빌드된 실행 파일의 알림 판정 코드에 합성 입력 6건을 주입했다. 시작 전 알림을 제외하고 새 알림을 수용했으며, 같은 시각을 다른 시간대로 전달한 중복도 제외했다. 같은 ID의 새 시각과 같은 시각의 다른 ID는 각각 수용했고, 재시작 전 알림은 제외했다. 매니페스트의 알림 읽기 권한 선언과 로고 3종의 크기도 확인했다.
+
+실수신은 개발용 패키지 등록이 허용된 별도의 Windows x64 PC에서 확인하기로 했다. 그 PC에서 소스를 빌드할 경우 저장소 루트의 Windows PowerShell로 실행한다.
+
+```powershell
+.\scripts\chatgpt\build-probe.ps1
+Add-AppxPackage -Register (Resolve-Path .\release\chatgpt-notification-probe\AppxManifest.xml).Path
+```
+
+빌드 결과만 옮길 때는 `release/Amatta-ChatGPT-Notification-Probe-x64.zip`을 개발용 PC에 복사하고 압축을 푼다. 압축을 푼 폴더에서 `Add-AppxPackage -Register (Resolve-Path .\AppxManifest.xml).Path`를 실행한다. 등록을 해제할 때까지 해당 폴더를 유지한다.
+
+1. 시작 메뉴에서 **Amatta ChatGPT 알림 검증**을 열고 **알림 읽기 시작**을 누른다. 먼저 권한을 거절해 수집이 멈추는지 확인한다. Windows의 알림 액세스 설정에서 검증 앱을 허용한 뒤 다시 시작한다.
+2. 시작 전에 알림 센터에 남은 ChatGPT 알림이 목록에 뜨지 않는지 확인한다. ChatGPT 일반 채팅에 짧은 요청을 보내고 다른 창으로 전환한다. Windows 알림 센터에 새 ChatGPT 알림이 나타나면 검증 창에 같은 시각의 알림이 하나만 남는지 대조한다. Windows 알림 자체가 없으면 그 조건도 기록한다.
+3. 다른 앱의 알림이 목록에 뜨지 않는지, Windows에서 검증 앱의 알림 읽기 권한을 철회하면 수집이 멈추는지 확인한다. 검증 창은 1초 간격으로 알림 센터를 조회하므로 조회 사이에 추가됐다 사라진 알림은 놓칠 수 있다. 결과는 창에만 표시한다.
+4. 검증 후 창을 닫고 아래 명령으로 검증 앱 등록을 해제한다.
+
+```powershell
+Get-AppxPackage -Name Amatta.ChatGPTNotificationProbe | Remove-AppxPackage
+```
+
 ## 0단계 실행 환경
 
 | 항목 | 이 작업에서 관측한 값 |

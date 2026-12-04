@@ -46,3 +46,23 @@ jobs:
         run: npm.cmd run verify:package -- "./release/Amatta~1 한글/win-unpacked"
       - name: Exercise the packaged dashboard and widget
         run: node scripts/verify-dashboard.mjs --packaged "./release/Amatta~1 한글/win-unpacked/Amatta.exe"
+      - name: Install and launch the release candidate
+        if: startsWith(github.head_ref, 'release/v')
+        run: |
+          $version = (Get-Content -Encoding UTF8 -Raw package.json | ConvertFrom-Json).version
+          $setup = Get-Item -LiteralPath "release/Amatta~1 한글/Amatta-Setup-$version-x64.exe"
+          if ($setup.VersionInfo.ProductVersion -ne $version) { throw "Installer version differs from package.json" }
+          $installer = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Installer exited with code $($installer.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/Amatta/Amatta.exe'
+          node scripts/verify-dashboard.mjs --packaged $installed
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/verify-installed-shortcut.ps1 -ExpectedExecutable $installed
+      - name: Save the verified Windows installer
+        if: startsWith(github.head_ref, 'release/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64-installer
+          path: release/Amatta~1 한글/Amatta-Setup-*-x64.exe
+          if-no-files-found: error
+          compression-level: 0

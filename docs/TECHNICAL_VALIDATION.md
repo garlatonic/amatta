@@ -399,6 +399,12 @@ Windows x64에서 `npm.cmd run package:win`으로 만든 `Amatta-Setup-0.2.0-x64
 - **의존성** — 같은 날 공식 npm 레지스트리를 대상으로 실행한 전체 `npm audit`와 `npm audit --omit=dev`에서 보고된 취약점은 각각 0건이다. 설치 파일의 Electron 45.5.0은 Chromium 156.0.8078.109를 포함한다. Chrome은 같은 계열의 .114에서 Critical 등급 CVE-2026-134401의 수정을 공지했다. 이 Electron 빌드에 별도 패치가 포함됐는지, Amatta가 영향을 받는지는 미확인이다. 외부 배포 전에 Electron의 수정 상태를 다시 확인한다. [Electron 45.5.0](https://releases.electronjs.org/release/v45.5.0) · [Google 보안 공지](https://chromereleases.googleblog.com/2026/11/extended-stable-update-for-desktop_01590513949.html)
 - **권한 경계** — 루프백 수집기는 실행별 토큰을 요구하고, Electron은 격리된 렌더러와 창별 IPC 검사를 사용한다. 같은 Windows 계정에서 연결 파일을 읽을 수 있는 프로세스는 수집기에 접근할 수 있다. Hook 관리자는 기존 설정 내용을 임시 파일과 백업에 쓸 때 원본 NTFS 접근 제어 목록을 복제하지 않는다. 공유 폴더에서 파일에 별도로 제한한 읽기 권한이 있는 경우 자동 연동을 보류한다. [Hook 관리 코드](../scripts/shared/manage-hooks.mjs) · [Windows 파일 권한](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights)
 
+### v1.0.0 Windows 릴리즈 후보 · 2026-12-04
+
+Windows x64 빌드 10.0.26300, Node.js 24.18.0에서 Electron을 45.6.1로 갱신했다. 이 버전은 Chromium 156.0.8078.129를 포함한다. 12월 1일 점검에서 언급한 Chrome 보안 수정은 같은 계열의 156.0.8078.114에 반영됐다. 갱신한 잠금 파일의 npm 감사 결과는 0건이었다. [Electron 45.6.1 릴리즈 노트](https://releases.electronjs.org/release/v45.6.1) · [Chrome 보안 공지](https://chromereleases.googleblog.com/2026/11/extended-stable-update-for-desktop_01590513949.html)
+
+단위 테스트 94건, Codex 합성 Hook 8종·47건, 두 도구의 합성 혼합 세션 검증이 통과했다. `npm.cmd run package:win`으로 만든 배포 폴더에서 두 Hook의 설치·수신·원복을 확인했고, `verify-dashboard.mjs --packaged`로 실제 대시보드와 위젯의 탐색, 알림 열람, 재실행 후 설정 복원을 확인했다. 로컬 설치 파일의 Authenticode 상태는 `NotSigned`였다. 실제 Windows 알림 센터 배너 클릭과 스마트 앱 컨트롤 적용 PC에서의 설치·실행 여부는 이 결과로 확정할 수 없다.
+
 ## 4단계 Windows 설치 및 배포본 검증
 
 Windows x64에서 Electron 45.5.0과 electron-builder 26.18.0으로 사용자별 NSIS 설치 파일 `Amatta-Setup-0.2.0-x64.exe`를 생성했다. 프로젝트 설정과 사용자 Codex 홈을 분리한 임시 설치 경로에 설치했을 때 시작 메뉴에 `Amatta.lnk`가 등록됐다. 이 파일은 코드 서명되지 않은 로컬 빌드다.

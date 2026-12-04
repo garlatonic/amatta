@@ -10,6 +10,12 @@
 
 ![다른 세션이 작업하는 동안 응답 종료 신호를 띄운 여우 위젯](docs/widget-fox-notice.png)
 
+## Windows 설치
+
+1. 릴리즈 페이지의 **Assets**에서 `Amatta-Setup-1.0.0-x64.exe`를 내려받아 실행하세요. Windows x64용이며 현재 사용자 계정에 설치됩니다. [Amatta v1.0.0 다운로드](https://github.com/garlatonic/amatta/releases/tag/v1.0.0)
+2. 시작 메뉴에서 **Amatta**를 여세요. 이 설치본은 코드 서명이 없어 스마트 앱 컨트롤이 켜진 PC에서는 실행이 차단될 수 있습니다. [문제 해결](#문제가-생겼을-때)
+3. Hook을 실행할 **Node.js 22.12.0 이상**을 준비하고, 평소 Codex CLI나 Claude Code를 쓰는 프로젝트를 연결하세요. [첫 프로젝트 연결하기](#첫-프로젝트-연결하기)
+
 ## 개발 모드 시작
 
 Windows에서 **Node.js 22.12.0 이상**을 준비하고 Amatta 저장소 폴더에서 다음 두 줄을 실행하세요. 통합 개발 브랜치는 `dev`입니다.
@@ -89,7 +95,7 @@ Windows에서 Codex CLI 0.172.0과 Claude Code 2.1.332를 검증했습니다. �
 
 기본 여우는 대기할 때 3.2초, 작업할 때 0.96초 주기로 움직입니다. 작업이 5분간 이어지면 몸을 웅크리고 졸고, 승인 신호가 2분 동안 그대로면 기다리는 동작을 보여줘요. Windows의 동작 줄이기를 켜면 해당 자세에서 멈춥니다. 같은 세션에서 다음 작업이 관측되면 이전 종료 말풍선이 사라지고, 다른 작업이 진행 중이면 그 세션 수도 함께 보여줍니다. [기본 여우의 여덟 동작](src/renderer/assets/fox-states.png)
 
-## Windows 설치
+## 소스에서 Windows 설치 파일 빌드
 
 현재 사용자용 Windows x64 설치 파일을 만들려면 Amatta 저장소 루트에서 다음 명령을 실행하세요.
 
@@ -99,7 +105,7 @@ npm.cmd run package:win
 npm.cmd run verify:package -- ./release/win-unpacked
 ```
 
-`release\Amatta-Setup-0.2.0-x64.exe`를 실행한 뒤 시작 메뉴에서 **Amatta**를 여세요. 이 개발 빌드는 코드 서명이 없어 스마트 앱 컨트롤이 실행을 차단할 수 있습니다. 창이 열리지 않으면 아래 문제 해결 안내에서 차단 여부를 확인하세요.
+생성된 설치 파일은 `release\Amatta-Setup-1.0.0-x64.exe`입니다.
 
 ## 프로젝트 연결 해제
 

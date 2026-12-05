@@ -25,7 +25,7 @@ Windows x64에서 [빌드 스크립트](../scripts/chatgpt/build-probe.ps1)로 �
 
 빌드된 실행 파일의 알림 판정 코드에 합성 입력 6건을 주입했다. 시작 전 알림을 제외하고 새 알림을 수용했으며, 같은 시각을 다른 시간대로 전달한 중복도 제외했다. 같은 ID의 새 시각과 같은 시각의 다른 ID는 각각 수용했고, 재시작 전 알림은 제외했다. 매니페스트의 알림 읽기 권한 선언과 로고 3종의 크기도 확인했다.
 
-**현재 PC에서 알림 발신 확인.** Amatta를 실행한 채 별도 터미널에서 `npm.cmd run test:chatgpt`를 실행한다. 일반 채팅에 질문을 보내고 다른 창으로 전환한 뒤, Windows 알림 센터에서 직접 본 결과를 입력한다. 이 명령은 ChatGPT 발신자의 `LastNotificationAddedTime`을 전후 한 번씩 읽어 보조 자료로 표시한다. 해당 값만으로 어느 대화가 알림을 보냈는지는 알 수 없다. `npm.cmd run test:chatgpt -- --status`는 현재 시각 기록만 조회한다. 사용자 계정에서 조회와 대화형 테스트 창 실행을 확인했다.
+**현재 PC에서 알림 발신 확인.** 저장소에서 `npm.cmd run test:chatgpt`를 실행한다. 일반 채팅에 질문을 보내고 다른 앱으로 전환한 뒤, Windows 알림 센터에서 직접 본 결과를 입력한다. 명령은 테스트 전후의 ChatGPT 발신 시각(`LastNotificationAddedTime`), 앱 알림 권한(`ToastNotifier.Setting`), 현재 사용자의 표시 모드(`NotificationMode`)를 보여 준다. 발신 시각만으로 대화를 식별할 수 없다. `npm.cmd run test:chatgpt -- --status`는 현재 값만 조회한다.
 
 **Windows 11 x64에서 수신 도구 실행.** `release/Amatta-ChatGPT-Notification-Probe-x64.msix`가 준비된 프로젝트에서 `npm.cmd run test:chatgpt:listener`를 실행한다. 전용 패키지가 없으면 Windows가 모든 사용자용 설치에 관리자 승인을 요청한다. 설치 후 검증 창의 **알림 읽기 시작**을 눌러 알림 접근을 허용할 수 있다. 아래의 실험 순서로 Windows 알림 센터와 검증 창을 대조한다. 일반 채팅의 출력 문구와 시스템 알림 내용은 수집하지 않는다. [Microsoft의 Windows 11 테스트 패키지 설치 안내](https://learn.microsoft.com/windows/msix/package/unsigned-package)
 
@@ -54,6 +54,23 @@ Add-AppxPackage -Register (Resolve-Path .\release\chatgpt-notification-probe\App
 ```powershell
 Get-AppxPackage -Name Amatta.ChatGPTNotificationProbe | Remove-AppxPackage
 ```
+
+## ChatGPT Windows 일반 채팅 재검증 · 2026-12-05
+
+**ChatGPT 데스크톱 일반 채팅의 응답 완료 알림 수신은 Amatta v1.0.0 Windows 설치본에서 미지원이다.** 설치본에는 Windows 알림을 읽는 리스너가 없으며, 별도 진단 명령으로 일반 채팅이 Windows에 알림을 보냈는지 확인했다.
+
+이번 사용자 계정의 ChatGPT 패키지는 `OpenAI.Codex` 버전 `26.1120.6357.0`이었다. Windows가 보고한 ChatGPT 알림 권한은 `Enabled`였고 전역 알림과 Windows 푸시 알림 서비스도 켜져 있었다. 이 계정에는 전용 리스너 패키지 `Amatta.ChatGPTNotificationProbe.Test`가 등록되어 있지 않았다.
+
+| 확인한 조건 | 관측 결과 (한국 시각) |
+| --- | --- |
+| 일반 채팅에 질문을 보낸 직후 다른 앱으로 전환 | 사용자는 응답 후 `Win + N`에서 새 ChatGPT 알림을 보지 못했다. ChatGPT 발신 시각은 전후 모두 13:29:00이었다. 이때의 표시 모드는 측정하지 않았다. |
+| 방해 금지 스위치와 실제 표시 모드 비교 | 사용자가 확인한 방해 금지 스위치는 꺼져 있었다. 14:46부터 6분간 2초 간격으로 조회한 표시 모드는 `AlarmsOnly`였다. 같은 로그인 세션에서 집중 세션은 비활성, Windows 셸 상태는 `QUNS_BUSY`였다. |
+| Amatta 테스트 알림을 보낸 14:57의 대조 실험 | Windows 표시 모드는 전후 `Unrestricted`였다. Amatta의 고유 태그·그룹이 Windows 알림 기록에 들어갔고 Amatta 발신 시각도 갱신됐다. |
+| 일반 채팅에 다시 질문하고 다른 앱으로 전환 | ChatGPT 알림 권한은 전후 `Enabled`, 표시 모드는 전후 `Unrestricted`였다. 사용자는 `Win + N`에서 이번 대화의 알림을 보지 못했고, ChatGPT 발신 시각은 다시 13:29:00 그대로였다. |
+
+`AlarmsOnly`에서는 일반 배너가 억제된다. `QUNS_BUSY`는 전체 화면이나 프레젠테이션 설정에서 보고될 수 있다. 표시 모드가 바뀐 이유는 확인되지 않았다. [Microsoft 알림 표시 모드](https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastnotificationmode?view=winrt-28000) · [Windows 셸 알림 상태](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)
+
+두 차례 모두 Windows 알림 센터와 ChatGPT 발신 기록에서 새 알림을 확인할 수 없었다. 두 번째 관측은 Windows의 표시 제한만으로 설명하기 어렵다. 일반 채팅 응답이 알림 센터에 도착하는 조건을 재현하면 같은 알림을 리스너가 받는지 대조할 수 있다. [ChatGPT 데스크톱 알림 안내](https://learn.chatgpt.com/docs/notifications) · [후속 수신 검증 #11](https://github.com/garlatonic/amatta/issues/11)
 
 ## 0단계 실행 환경
 

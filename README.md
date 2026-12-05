@@ -16,7 +16,7 @@
 2. 시작 메뉴에서 **Amatta**를 열고 왼쪽 아래의 **수집기 연결됨**을 확인하세요. 이 표시는 앱이 이벤트를 받을 준비가 됐다는 뜻입니다. 첫 이벤트를 받기 전까지는 **세션 0개**로 표시됩니다. 창이 열리지 않으면 [문제 해결](#문제가-생겼을-때)을 확인하세요.
 3. Codex CLI나 Claude Code 세션을 보려면 Amatta를 켜 두고 아래에서 작업할 프로젝트를 연결하세요. EXE에는 연결 스크립트가 들어 있습니다.
 
-ChatGPT Windows 앱의 일반 채팅 알림은 별도 도구로 검증하고 있습니다. [일반 채팅 알림 시험 방법](#chatgpt-windows-알림-시험)
+**Amatta v1.0.0 Windows 설치본은 ChatGPT 데스크톱 앱의 일반 채팅 응답 완료 알림을 받을 수 없습니다.** Windows 알림을 허용한 상태에서도 일반 채팅의 새 알림이 관측되지 않았습니다. [Windows 실측 결과](docs/TECHNICAL_VALIDATION.md#chatgpt-windows-일반-채팅-재검증--2026-12-05) · [알림 시험 방법](#chatgpt-windows-알림-시험)
 
 ## 첫 프로젝트 연결하기
 
@@ -79,7 +79,10 @@ Claude Code를 쓰면 마지막 줄은 `node "$scripts\claude-code\manage-hooks.
 
 ### ChatGPT Windows 알림 시험
 
-Amatta를 켜 두고 **Amatta 저장소 폴더**에서 다른 터미널을 열어 `npm.cmd run test:chatgpt`를 실행하세요. 일반 채팅을 다른 창에 둔 상태에서 응답을 받은 뒤 `Win + N`에서 새 알림이 보였는지 입력하면 됩니다. 검증 도구로 같은 알림을 수신하는 절차는 [Windows 알림 검증 기록](docs/TECHNICAL_VALIDATION.md#1단계-검증-도구와-재현-방법)에 있습니다.
+1. **Amatta 저장소 폴더**에서 `npm.cmd run test:chatgpt`를 실행하세요. 현재 계정의 마지막 ChatGPT 알림 시각, 앱 알림 권한, Windows 알림 표시 모드가 나옵니다. 현재 상태만 보려면 `npm.cmd run test:chatgpt -- --status`를 사용하세요.
+2. ChatGPT Windows 앱의 **일반 채팅**에 질문을 보내고 바로 다른 앱으로 전환하세요. 응답이 끝난 뒤 `Win + N`에서 방금 그 대화의 알림이 보였는지 확인하고 터미널에 결과를 입력하세요. 어느 대화의 알림인지 구분하기 어려우면 `?`를 입력하세요.
+
+`Enabled`는 ChatGPT의 알림 권한입니다. Windows의 표시 모드가 `AlarmsOnly`이면 일반 배너가 억제되고, `Unrestricted`이면 이 표시 제한이 없습니다. 발신 시각은 같은 앱의 여러 대화가 공유합니다. Windows에 도착한 알림을 별도 검증 앱에서도 확인하는 방법은 기술 검증 기록에 있습니다. [Windows 알림 검증 기록](docs/TECHNICAL_VALIDATION.md#1단계-검증-도구와-재현-방법)
 
 ## 알림을 받고 작업으로 돌아가기
 

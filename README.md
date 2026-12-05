@@ -12,7 +12,7 @@
 
 ## Windows 설치
 
-1. 릴리즈 페이지의 **Assets**에서 `Amatta-Setup-1.0.1-x64.exe`를 내려받아 실행하세요. Windows x64용이며 현재 사용자 계정에 설치됩니다. [Amatta v1.0.1 다운로드](https://github.com/garlatonic/amatta/releases/tag/v1.0.1)
+1. 최신 공개 릴리스의 **Assets**에서 `Amatta-Setup-<버전>-x64.exe`를 내려받아 실행하세요. Windows x64용이며 현재 사용자 계정에 설치됩니다. [최신 Windows 설치본 다운로드](https://github.com/garlatonic/amatta/releases/latest)
 2. 시작 메뉴에서 **Amatta**를 열고 왼쪽 아래의 **수집기 연결됨**을 확인하세요. 이 표시는 앱이 이벤트를 받을 준비가 됐다는 뜻입니다. 첫 이벤트를 받기 전까지는 **세션 0개**로 표시됩니다. 창이 열리지 않으면 [문제 해결](#문제가-생겼을-때)을 확인하세요.
 3. Codex CLI나 Claude Code 세션을 보려면 Amatta를 켜 두고 아래에서 작업할 프로젝트를 연결하세요. EXE에는 연결 스크립트가 들어 있습니다.
 
@@ -114,7 +114,7 @@ npm.cmd run package:win
 npm.cmd run verify:package -- ./release/win-unpacked
 ```
 
-생성된 설치 파일은 `release\Amatta-Setup-1.0.1-x64.exe`입니다.
+`dev`의 v1.0.1을 빌드하면 `release\Amatta-Setup-1.0.1-x64.exe`가 생성됩니다.
 
 ## 프로젝트 연결 해제
 

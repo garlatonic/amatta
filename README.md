@@ -12,11 +12,11 @@
 
 ## Windows 설치
 
-1. 릴리즈 페이지의 **Assets**에서 `Amatta-Setup-1.0.0-x64.exe`를 내려받아 실행하세요. Windows x64용이며 현재 사용자 계정에 설치됩니다. [Amatta v1.0.0 다운로드](https://github.com/garlatonic/amatta/releases/tag/v1.0.0)
+1. 릴리즈 페이지의 **Assets**에서 `Amatta-Setup-1.0.1-x64.exe`를 내려받아 실행하세요. Windows x64용이며 현재 사용자 계정에 설치됩니다. [Amatta v1.0.1 다운로드](https://github.com/garlatonic/amatta/releases/tag/v1.0.1)
 2. 시작 메뉴에서 **Amatta**를 열고 왼쪽 아래의 **수집기 연결됨**을 확인하세요. 이 표시는 앱이 이벤트를 받을 준비가 됐다는 뜻입니다. 첫 이벤트를 받기 전까지는 **세션 0개**로 표시됩니다. 창이 열리지 않으면 [문제 해결](#문제가-생겼을-때)을 확인하세요.
 3. Codex CLI나 Claude Code 세션을 보려면 Amatta를 켜 두고 아래에서 작업할 프로젝트를 연결하세요. EXE에는 연결 스크립트가 들어 있습니다.
 
-**Amatta v1.0.0 Windows 설치본은 ChatGPT 데스크톱 앱의 일반 채팅 응답 완료 알림을 받을 수 없습니다.** Windows 알림을 허용한 상태에서도 일반 채팅의 새 알림이 관측되지 않았습니다. [Windows 실측 결과](docs/TECHNICAL_VALIDATION.md#chatgpt-windows-일반-채팅-재검증--2026-12-05) · [알림 시험 방법](#chatgpt-windows-알림-시험)
+**Amatta v1.0.1 Windows 설치본은 ChatGPT 데스크톱 앱의 일반 채팅 응답 완료 알림을 받을 수 없습니다.** Windows 알림을 허용한 상태에서도 일반 채팅의 새 알림이 관측되지 않았습니다. [Windows 실측 결과](docs/TECHNICAL_VALIDATION.md#chatgpt-windows-일반-채팅-재검증--2026-12-05) · [알림 시험 방법](#chatgpt-windows-알림-시험)
 
 ## 첫 프로젝트 연결하기
 
@@ -114,7 +114,7 @@ npm.cmd run package:win
 npm.cmd run verify:package -- ./release/win-unpacked
 ```
 
-생성된 설치 파일은 `release\Amatta-Setup-1.0.0-x64.exe`입니다.
+생성된 설치 파일은 `release\Amatta-Setup-1.0.1-x64.exe`입니다.
 
 ## 프로젝트 연결 해제
 
@@ -153,7 +153,7 @@ hooks.json.*.tmp
 | Amatta나 Node.js를 옮긴 뒤 수신이 멈춤 | 프로젝트에서 현재 경로의 설치 명령을 다시 실행하고 `/hooks`에서 변경된 전달 명령을 검토하세요. |
 | 알림 설정을 읽을 수 없음 | 손상된 `settings.json`을 따로 보관하고 정상 파일을 복원한 뒤 **설정 다시 읽기**를 누르세요. 위젯은 **보기 → 위젯 표시**로 다시 열 수 있습니다. |
 | 대시보드에는 기록이 있는데 배너가 안 보임 | Amatta의 알림 종류 및 일시 정지 설정과 Windows 알림 설정을 확인하세요. 브라우저 모드에서는 탭을 열어 두고 사이트 알림 권한을 허용해야 합니다. |
-| 설치본이나 Electron 창이 열리지 않음 | v1.0.0 설치본은 코드 서명이 없어 스마트 앱 컨트롤이 켜진 PC에서 차단될 수 있습니다. Windows 이벤트 뷰어의 **Microsoft → Windows → CodeIntegrity → Operational**에서 실행 시각의 이벤트 `3077`을 확인하세요. `VerifiedAndReputableDesktop`은 스마트 앱 컨트롤에 의한 차단을 뜻합니다. [개발용 Electron 차단 기록](docs/TECHNICAL_VALIDATION.md#개발용-electron이-열렸다가-다시-차단된-경위) |
+| 설치본이나 Electron 창이 열리지 않음 | v1.0.1 설치본은 코드 서명이 없어 스마트 앱 컨트롤이 켜진 PC에서 차단될 수 있습니다. Windows 이벤트 뷰어의 **Microsoft → Windows → CodeIntegrity → Operational**에서 실행 시각의 이벤트 `3077`을 확인하세요. `VerifiedAndReputableDesktop`은 스마트 앱 컨트롤에 의한 차단을 뜻합니다. [개발용 Electron 차단 기록](docs/TECHNICAL_VALIDATION.md#개발용-electron이-열렸다가-다시-차단된-경위) |
 
 ## 수집기 실행
 

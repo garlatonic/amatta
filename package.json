@@ -2,7 +2,7 @@
   "name": "amatta",
   "productName": "Amatta",
   "description": "Codex CLI 세션의 활동과 요청을 알려 주는 Windows 데스크톱 앱",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "main": "src/main/desktop.mjs",

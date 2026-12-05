@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createNotificationPolicy } from '../domain/notification-policy.mjs';
 import { createDesktopCollector } from './desktop-collector.mjs';
-import { copyCharacterPrompt, createNativeControls, createSessionNavigation, isSessionIdentity, widgetSnapshot } from './desktop-native.mjs';
+import { copyCharacterPrompt, createNativeControls, createSessionNavigation, isSessionIdentity, projectSetupCommands, widgetSnapshot } from './desktop-native.mjs';
 import { readDesktopState, readProjectPath, readSessionDetail, watchNotificationEvents } from './desktop-state.mjs';
 import { createSettingsStore } from './desktop-settings.mjs';
 import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from './widget-reminders.mjs';
@@ -257,7 +257,7 @@ async function start() {
         return dialog.showMessageBox(dashboard, {
           type: 'info', title: 'Amatta 사용 안내', message: 'Amatta ' + app.getVersion(), buttons: ['확인'],
           detail: [
-            '처음 연결할 때는 작업할 프로젝트에 Amatta Hook을 등록하세요. 해당 폴더에서 CLI를 열고 /hooks로 전달 명령을 확인한 뒤 메시지를 보내면 세션이 나타납니다.',
+            '세션이 0개라면 설정 → 프로젝트 연결에서 사용하는 CLI의 명령을 복사하세요. 작업할 프로젝트의 PowerShell에서 실행한 뒤 같은 폴더에서 CLI를 새로 여세요. /hooks에서 Amatta 명령을 검토하고 메시지를 보내면 세션 목록에서 확인할 수 있습니다.',
             '알림을 누르면 해당 세션의 프로젝트와 최근 활동이 열립니다. 세션 목록의 보라색 점은 아직 읽지 않은 알림입니다. 승인과 답변은 원래 터미널에서 진행하세요. 뒤로·앞으로 버튼으로 방금 보던 화면에 돌아갈 수 있습니다.',
             '설정 → 위젯 모양에서 심플형이나 캐릭터형을 고르세요. 위젯을 클릭하면 관련 세션이 열립니다. 위젯을 찾으려면 보기 → 위젯 표시를 선택하세요.',
             '대시보드를 닫아도 트레이에서 알림을 받습니다. 관찰을 끝내려면 파일이나 트레이 메뉴에서 Amatta 종료를 선택하세요.',
@@ -304,6 +304,8 @@ async function start() {
   handle(dashboardPage, 'amatta:read-state', 0, async () => ({
     ...reminders.dashboardState(await refresh()), notificationFeed: feedStatus,
   }));
+  const scriptsDir = app.isPackaged ? join(process.resourcesPath, 'cli', 'scripts') : join(app.getAppPath(), 'scripts');
+  handle(dashboardPage, 'amatta:read-project-setup', 0, () => projectSetupCommands(scriptsDir, connectionFile));
   handle(dashboardPage, 'amatta:read-session-detail', 2, (identity, runId) =>
     dashboardVisible() ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null);
   let focusingTerminal = false;

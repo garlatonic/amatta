@@ -13,12 +13,46 @@
 ## Windows 설치
 
 1. 릴리즈 페이지의 **Assets**에서 `Amatta-Setup-1.0.0-x64.exe`를 내려받아 실행하세요. Windows x64용이며 현재 사용자 계정에 설치됩니다. [Amatta v1.0.0 다운로드](https://github.com/garlatonic/amatta/releases/tag/v1.0.0)
-2. 시작 메뉴에서 **Amatta**를 여세요. 이 설치본은 코드 서명이 없어 스마트 앱 컨트롤이 켜진 PC에서는 실행이 차단될 수 있습니다. [문제 해결](#문제가-생겼을-때)
-3. Hook을 실행할 **Node.js 22.12.0 이상**을 준비하고, 평소 Codex CLI나 Claude Code를 쓰는 프로젝트를 연결하세요. [첫 프로젝트 연결하기](#첫-프로젝트-연결하기)
+2. 시작 메뉴에서 **Amatta**를 열고 왼쪽 아래의 **수집기 연결됨**을 확인하세요. 이 표시는 앱이 이벤트를 받을 준비가 됐다는 뜻입니다. 첫 이벤트를 받기 전까지는 **세션 0개**로 표시됩니다. 창이 열리지 않으면 [문제 해결](#문제가-생겼을-때)을 확인하세요.
+3. Codex CLI나 Claude Code 세션을 보려면 Amatta를 켜 두고 아래에서 작업할 프로젝트를 연결하세요. EXE에는 연결 스크립트가 들어 있습니다.
+
+ChatGPT Windows 앱의 일반 채팅 알림은 별도 도구로 검증하고 있습니다. [일반 채팅 알림 시험 방법](#chatgpt-windows-알림-시험)
+
+## 첫 프로젝트 연결하기
+
+**EXE를 설치한 경우**, 파일 탐색기에서 **평소 Codex나 Claude Code로 작업하는 프로젝트 폴더**를 여세요. 주소창에 `powershell`을 입력하고 Enter를 누르면 그 폴더에서 PowerShell이 열립니다. `Get-Location`으로 현재 폴더를 확인할 수 있어요. 명령 프롬프트를 쓰신다면 [CMD 연결 안내](docs/PROJECT_SETUP.md)를 따르세요.
+
+`node --version`을 실행해 **Node.js 22.12.0 이상**인지 확인하세요. `node`를 찾을 수 없거나 버전이 낮으면 Node.js를 설치한 뒤 해당 폴더에서 PowerShell을 다시 여세요. 평소 쓰는 CLI도 `codex --version` 또는 `claude --version`으로 확인할 수 있습니다.
+
+아래 명령은 EXE의 기본 설치 위치를 사용합니다. Amatta의 빈 화면에 **프로젝트 연결 방법** 버튼이 보이면 거기서 이 PC의 경로가 들어간 명령을 복사할 수 있습니다.
+
+### 프로젝트에 Codex Hook 연결
+
+1. **프로젝트의 PowerShell**에 아래 한 줄을 붙여넣으세요. 이 명령은 설치 폴더의 도구를 사용해 현재 프로젝트의 `.codex\hooks.json`에 Amatta 항목을 등록합니다.
+
+   ```powershell
+   node "$env:LOCALAPPDATA\Programs\Amatta\resources\cli\scripts\codex\manage-hooks.mjs" install ".codex\hooks.json"
+   ```
+
+2. `Amatta Hook을 설치했습니다.` 또는 `변경할 항목이 없습니다.`가 뜨면 **같은 폴더에서 `codex`를 새로 실행**하세요. 프로젝트 신뢰 안내가 뜨면 경로를 확인하세요.
+3. **Codex 대화창**에 `/hooks`를 입력하세요. Codex CLI 0.172.0에서는 방향키로 이벤트를 고르고 **Enter**로 상세를 엽니다. 이름이 `Unnamed hook`으로 표시될 수 있으니 **Source**가 이 프로젝트인지, **Command**가 설치 폴더의 `codex\forward-hook.mjs`를 가리키는지 확인하세요. 맞으면 **상세 화면에서 `t`**를 눌러 신뢰하세요. Amatta 항목 8개를 검토한 뒤 **Esc**로 대화창에 돌아오세요. [Codex 0.172.0의 Hook 검토 화면](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/tui/src/bottom_pane/hooks_browser_view.rs)
+4. Codex에 `안녕`처럼 짧은 메시지를 보내세요. **Amatta → 세션 목록**에 그 프로젝트의 Codex 세션이 보이면 연결된 것입니다. 다른 프로젝트도 보고 싶을 때는 그 폴더에서 같은 과정을 한 번 진행하세요.
+
+### 프로젝트에 Claude Code Hook 연결
+
+Claude Code로 작업할 프로젝트의 PowerShell에서 아래 한 줄을 실행하세요. 기존 `.claude\settings.local.json`에 Amatta 항목이 추가됩니다.
+
+```powershell
+node "$env:LOCALAPPDATA\Programs\Amatta\resources\cli\scripts\claude-code\manage-hooks.mjs" install ".claude\settings.local.json"
+```
+
+설치 결과를 확인한 뒤 같은 폴더에서 `claude`를 새로 실행하세요. Claude Code의 프로젝트 신뢰 안내를 검토하고 **Claude Code 대화창**에서 `/hooks`로 `claude-code\forward-hook.mjs`가 등록됐는지 확인하세요. 메시지를 하나 보내고 Amatta 세션 목록에서 **Claude Code** 항목을 찾으세요.
+
+Windows에서 Codex CLI 0.172.0과 Claude Code 2.1.332를 검증했습니다. 예를 들어 Claude Code의 MCP 입력 폼은 **입력 요청**으로 표시되며, Codex Hook에서 일반 질문으로 끝나는 답변은 **응답 종료 신호**로 표시됩니다. [검증 환경과 지원표](docs/TECHNICAL_VALIDATION.md)
 
 ## 개발 모드 시작
 
-Windows에서 **Node.js 22.12.0 이상**을 준비하고 Amatta 저장소 폴더에서 다음 두 줄을 실행하세요. 통합 개발 브랜치는 `dev`입니다.
+Amatta를 소스에서 실행할 때는 **Node.js 22.12.0 이상**을 준비하고 Amatta 저장소 폴더에서 다음 두 줄을 실행하세요. 통합 개발 브랜치는 `dev`입니다.
 
 ```powershell
 npm.cmd ci
@@ -27,55 +61,25 @@ npm.cmd start
 
 `npm.cmd ci`는 처음 받았거나 의존성이 바뀌었을 때 실행하면 됩니다. `npm.cmd start`는 앱을 빌드하고 대시보드와 로컬 수집기를 함께 엽니다. Electron을 처음 준비할 때는 네트워크 연결이 필요할 수 있어요.
 
+프로젝트를 연결하려면 **Amatta 저장소 루트에서 별도 PowerShell을 열고** 아래 명령을 실행하세요. `C:\work\my-project`를 실제 작업 폴더로 바꾸세요.
+
+```powershell
+$scripts = (Resolve-Path .\scripts).Path
+Set-Location -LiteralPath 'C:\work\my-project'
+node "$scripts\codex\manage-hooks.mjs" install ".codex\hooks.json"
+```
+
+Claude Code를 쓰면 마지막 줄은 `node "$scripts\claude-code\manage-hooks.mjs" install ".claude\settings.local.json"`입니다. 이어서 해당 프로젝트에서 CLI를 새로 열고 위의 신뢰·첫 메시지 단계를 진행하세요.
+
 | 다음에 열고 싶은 방식 | 실행 방법 |
 | --- | --- |
 | 터미널 창 없이 데스크톱 앱 열기 | `npm.cmd run shortcut:win`을 한 번 실행한 뒤 저장소에 생긴 Amatta 로고 바로가기를 더블클릭하세요. 폴더를 옮기면 같은 명령으로 갱신할 수 있습니다. `Amatta.wsf`를 직접 열어도 됩니다. |
 | 브라우저 탭에서 세션과 여우 보기 | 저장소에서 `npm.cmd run personal`을 실행하고 **브라우저 알림 켜기**를 누르세요. 실행 터미널에서 Enter로 탭을 다시 열고 Ctrl+C로 끝낼 수 있습니다. |
 | Windows 로그인과 함께 시작하기 | 데스크톱 앱의 **설정 → Windows 로그인 시 자동 시작**을 켜세요. 다음 로그인부터는 트레이의 **Amatta 열기**로 돌아올 수 있습니다. |
 
-앱을 처음 열면 **수집기 연결됨**과 빈 세션 목록이 보일 수 있어요. 아래에서 작업할 프로젝트를 하나 연결하고 CLI에 첫 메시지를 보내 보세요.
+### ChatGPT Windows 알림 시험
 
-**ChatGPT Windows 알림을 시험하려면** Amatta를 켜 둔 채 저장소 폴더의 다른 터미널에서 `npm.cmd run test:chatgpt`를 실행하세요. 일반 채팅을 다른 창에 둔 상태에서 응답을 받은 뒤 `Win + N`에서 새 알림이 보였는지 입력하면 됩니다. 검증 도구로 같은 알림을 수신하는 절차는 [Windows 알림 검증 기록](docs/TECHNICAL_VALIDATION.md#1단계-검증-도구와-재현-방법)에 있습니다.
-
-## 첫 프로젝트 연결하기
-
-아래는 PowerShell 기준입니다. 명령 프롬프트를 쓰신다면 각 단계를 CMD 명령으로 따라갈 수 있습니다. [Windows CMD 연결 안내](docs/PROJECT_SETUP.md)
-
-먼저 같은 PowerShell 창에서 전달 스크립트가 있는 폴더를 지정하세요. **소스에서 실행했다면 Amatta 저장소 루트에서** 다음 줄을 실행합니다.
-
-```powershell
-$scripts = (Resolve-Path .\scripts).Path
-```
-
-**설치본을 사용한다면** 기본 설치 경로를 지정하세요.
-
-```powershell
-$scripts = Join-Path $env:LOCALAPPDATA 'Programs\Amatta\resources\cli\scripts'
-```
-
-### 프로젝트에 Codex Hook 연결
-
-`C:\work\my-project`를 **Codex로 작업할 프로젝트**의 경로로 바꾸세요. 전달기는 이 프로젝트의 기존 Hook 설정에 Amatta 항목을 추가합니다.
-
-```powershell
-Set-Location 'C:\work\my-project'
-node "$scripts\codex\manage-hooks.mjs" install ".codex\hooks.json"
-codex
-```
-
-Codex에서 `/hooks`를 열어 명령이 방금 지정한 폴더의 `codex\forward-hook.mjs`를 가리키는지 확인하고 신뢰하세요. 메시지를 하나 보내면 대시보드 왼쪽에 세션이 나타납니다. 이미 Codex를 열어 두었다면 해당 폴더에서 다시 시작하세요.
-
-### 프로젝트에 Claude Code Hook 연결
-
-Claude Code를 쓰는 프로젝트에서도 같은 방식으로 연결할 수 있어요. 프로젝트 루트에서 아래 명령을 실행한 뒤 Claude Code의 프로젝트 신뢰 안내와 `/hooks`에 등록된 명령을 확인하세요.
-
-```powershell
-Set-Location 'C:\work\my-project'
-node "$scripts\claude-code\manage-hooks.mjs" install ".claude\settings.local.json"
-claude
-```
-
-Windows에서 Codex CLI 0.172.0과 Claude Code 2.1.332를 검증했습니다. 예를 들어 Claude Code의 MCP 입력 폼은 **입력 요청**으로 표시되며, Codex Hook에서 일반 질문으로 끝나는 답변은 **응답 종료 신호**로 표시됩니다. 도구와 버전별로 관측할 수 있는 항목을 확인해 보세요. [검증 환경과 지원표](docs/TECHNICAL_VALIDATION.md)
+Amatta를 켜 두고 **Amatta 저장소 폴더**에서 다른 터미널을 열어 `npm.cmd run test:chatgpt`를 실행하세요. 일반 채팅을 다른 창에 둔 상태에서 응답을 받은 뒤 `Win + N`에서 새 알림이 보였는지 입력하면 됩니다. 검증 도구로 같은 알림을 수신하는 절차는 [Windows 알림 검증 기록](docs/TECHNICAL_VALIDATION.md#1단계-검증-도구와-재현-방법)에 있습니다.
 
 ## 알림을 받고 작업으로 돌아가기
 
@@ -111,14 +115,14 @@ npm.cmd run verify:package -- ./release/win-unpacked
 
 ## 프로젝트 연결 해제
 
-연결한 프로젝트의 루트에서 앞서 지정한 `$scripts` 경로를 사용해 **설치한 도구의 명령만** 실행하세요. 관리 도구는 설치 기록을 기준으로 Amatta가 추가한 항목을 제거합니다.
+EXE로 설치했다면 연결한 프로젝트의 루트에서 PowerShell을 열고 **설치한 도구의 줄만** 실행하세요. 관리 도구는 설치 기록을 기준으로 Amatta가 추가한 항목을 제거합니다.
 
 ```powershell
-node "$scripts\codex\manage-hooks.mjs" uninstall ".codex\hooks.json"
-node "$scripts\claude-code\manage-hooks.mjs" uninstall ".claude\settings.local.json"
+node "$env:LOCALAPPDATA\Programs\Amatta\resources\cli\scripts\codex\manage-hooks.mjs" uninstall ".codex\hooks.json"
+node "$env:LOCALAPPDATA\Programs\Amatta\resources\cli\scripts\claude-code\manage-hooks.mjs" uninstall ".claude\settings.local.json"
 ```
 
-해제할 때까지 설정 파일 옆의 `.amatta-backups` 폴더와 `*.amatta-install.json`을 보관하세요. 수정된 Hook이 남았다는 안내를 받으면 CLI의 `/hooks`에서 확인해 주세요. 앱까지 제거하려면 연결한 각 프로젝트에서 해제한 뒤 **Amatta 종료 → Windows 설정 → 앱 → 설치된 앱 → Amatta** 순서로 제거하세요.
+소스 실행본은 [개발 모드 시작](#개발-모드-시작)의 등록 명령에서 `install`을 `uninstall`로 바꾸세요. 해제할 때까지 설정 파일 옆의 `.amatta-backups` 폴더와 `*.amatta-install.json`을 보관하세요. 수정된 Hook이 남았다는 안내를 받으면 CLI의 `/hooks`에서 확인해 주세요. 앱까지 제거하려면 연결한 각 프로젝트에서 해제한 뒤 **Amatta 종료 → Windows 설정 → 앱 → 설치된 앱 → Amatta** 순서로 제거하세요.
 
 <details>
 <summary>기존 Hook과 백업 파일 관리</summary>
@@ -141,10 +145,12 @@ hooks.json.*.tmp
 | 보이는 증상 | 확인할 곳 |
 | --- | --- |
 | 개발용 앱의 작업표시줄에 예전 Electron 아이콘이 남음 | 트레이에서 **Amatta 종료**를 선택하고 `npm.cmd start`로 다시 여세요. 예전에 고정한 Electron 아이콘이 따로 남아 있다면 고정을 해제하고 실행 중인 Amatta 아이콘을 다시 고정하세요. |
-| 수집기 연결됨 · 세션 0개 | Hook을 등록한 프로젝트에서 CLI를 열었는지, `/hooks`에서 전달 명령을 신뢰했는지 확인하고 새 메시지를 보내세요. 소스나 설치 폴더를 옮겼다면 새 경로로 Hook을 다시 등록하세요. |
+| 수집기 연결됨 · 세션 0개 | Codex를 쓰는 프로젝트의 PowerShell에서 `Test-Path -LiteralPath '.codex\hooks.json'`을 실행하세요. `False`면 그 폴더에서 [연결 명령](#프로젝트에-codex-hook-연결)을 실행하세요. `True`면 같은 폴더에서 Codex를 새로 열고 프로젝트 신뢰와 `/hooks`의 Amatta 명령을 검토한 뒤 새 메시지를 보내세요. |
+| `Cannot find module …manage-hooks.mjs` | 시작 메뉴의 Amatta 바로가기에서 **파일 위치 열기 → 바로가기 속성 → 대상**으로 `Amatta.exe`가 있는 폴더를 확인하세요. 연결 명령의 `$env:LOCALAPPDATA\Programs\Amatta`를 그 폴더 경로로 바꿔 프로젝트에서 다시 실행하세요. |
+| Amatta나 Node.js를 옮긴 뒤 수신이 멈춤 | 프로젝트에서 현재 경로의 설치 명령을 다시 실행하고 `/hooks`에서 변경된 전달 명령을 검토하세요. |
 | 알림 설정을 읽을 수 없음 | 손상된 `settings.json`을 따로 보관하고 정상 파일을 복원한 뒤 **설정 다시 읽기**를 누르세요. 위젯은 **보기 → 위젯 표시**로 다시 열 수 있습니다. |
 | 대시보드에는 기록이 있는데 배너가 안 보임 | Amatta의 알림 종류 및 일시 정지 설정과 Windows 알림 설정을 확인하세요. 브라우저 모드에서는 탭을 열어 두고 사이트 알림 권한을 허용해야 합니다. |
-| 설치본이나 Electron 창이 열리지 않음 | Windows 이벤트 뷰어의 **Microsoft → Windows → CodeIntegrity → Operational**에서 실행 시각의 이벤트 `3077`을 확인하세요. `VerifiedAndReputableDesktop`은 스마트 앱 컨트롤에 의한 차단을 뜻합니다. [개발용 Electron 차단 기록](docs/TECHNICAL_VALIDATION.md#개발용-electron이-열렸다가-다시-차단된-경위) |
+| 설치본이나 Electron 창이 열리지 않음 | v1.0.0 설치본은 코드 서명이 없어 스마트 앱 컨트롤이 켜진 PC에서 차단될 수 있습니다. Windows 이벤트 뷰어의 **Microsoft → Windows → CodeIntegrity → Operational**에서 실행 시각의 이벤트 `3077`을 확인하세요. `VerifiedAndReputableDesktop`은 스마트 앱 컨트롤에 의한 차단을 뜻합니다. [개발용 Electron 차단 기록](docs/TECHNICAL_VALIDATION.md#개발용-electron이-열렸다가-다시-차단된-경위) |
 
 ## 수집기 실행
 

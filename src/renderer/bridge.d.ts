@@ -1,4 +1,4 @@
-import type { DesktopState, EditCommand, NotificationSettings, OpenSession, Session, SessionIdentity, ThemePreference, WidgetAppearance, WidgetState } from './types';
+import type { DesktopState, EditCommand, NotificationSettings, OpenSession, ProjectSetupCommands, Session, SessionIdentity, ThemePreference, WidgetAppearance, WidgetState } from './types';
 
 declare global {
   interface Window {
@@ -6,6 +6,7 @@ declare global {
       runTitleBarCommand(command: EditCommand | 'close' | 'quit' | 'help'): Promise<void>;
       onDashboardVisibility(listener: (visible: boolean) => void): () => void;
       readState(): Promise<DesktopState>;
+      readProjectSetup(): Promise<ProjectSetupCommands>;
       readSessionDetail(identity: SessionIdentity, runId: string | null): Promise<Session | null>;
       focusTerminal(identity: SessionIdentity, runId: string): Promise<'focused' | 'not-found' | 'ambiguous' | 'blocked' | 'busy' | 'unavailable'>;
       readSettings(): Promise<NotificationSettings>;

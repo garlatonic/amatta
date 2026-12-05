@@ -1,8 +1,23 @@
+import { join, resolve } from 'node:path';
+
 export function sessionIdentity({ toolId, sessionNamespace, nativeSessionId }) {
   return { toolId, sessionNamespace, nativeSessionId };
 }
 
 export { isSessionIdentity } from '../domain/observation.mjs';
+
+export function projectSetupCommands(scriptsDir, connectionFile) {
+  // PowerShell recognizes straight and typographic single quotes as delimiters.
+  const quote = value => "'" + value.replace(/['\u2018-\u201b]/gu, "'$&") + "'";
+  function install(tool, target) {
+    const manager = join(scriptsDir, tool, 'manage-hooks.mjs');
+    return 'node ' + quote(manager) + ' install ' + quote(target) + ' ' + quote(resolve(connectionFile));
+  }
+  return {
+    codex: install('codex', '.codex\\hooks.json'),
+    'claude-code': install('claude-code', '.claude\\settings.local.json'),
+  };
+}
 
 export function copyCharacterPrompt(prompt, writeText) {
   if (typeof prompt !== 'string' || prompt.length > 4096 || !prompt.trim() || prompt.includes('\0')) {

@@ -372,8 +372,8 @@ export default function App() {
             !connected ? <EmptyState icon={Unplug} title="수집기에 연결할 수 없어요" text={state.message} action="다시 연결" onAction={summary.retry} /> :
             (requested || missingSelection) && !selected ? <EmptyState icon={ListFilter} title="선택한 세션을 찾을 수 없어요"
               action="전체 보기" onAction={showAll} /> :
-            sessions.length === 0 ? <EmptyState icon={Terminal} title="아직 연결된 세션이 없어요" text="Hook을 등록한 프로젝트에서 Codex나 Claude Code를 열고 메시지를 보내세요."
-              action="연동 설정 확인" onAction={openSettings} /> :
+            sessions.length === 0 ? <EmptyState icon={Terminal} title="아직 연결된 세션이 없어요" text="수집기가 첫 이벤트를 기다리고 있어요. 평소 Codex나 Claude Code를 쓰는 프로젝트를 연결해 보세요."
+              action="프로젝트 연결 방법" onAction={openSettings} /> :
             !selected ? <EmptyState icon={ListFilter} title="필터에 맞는 세션이 없어요"
               action="전체 보기" onAction={showAll} /> :
             windowVisible && <SelectedSession key={state.runId ?? 'legacy'} identity={selected} runId={state.runId ?? null}

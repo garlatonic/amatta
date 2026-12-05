@@ -46,8 +46,7 @@ jobs:
         run: npm.cmd run verify:package -- "./release/Amatta~1 한글/win-unpacked"
       - name: Exercise the packaged dashboard and widget
         run: node scripts/verify-dashboard.mjs --packaged "./release/Amatta~1 한글/win-unpacked/Amatta.exe"
-      - name: Install and launch the release candidate
-        if: startsWith(github.head_ref, 'release/v')
+      - name: Install and launch the Windows app and verify its shortcut
         run: |
           $version = (Get-Content -Encoding UTF8 -Raw package.json | ConvertFrom-Json).version
           $setup = Get-Item -LiteralPath "release/Amatta~1 한글/Amatta-Setup-$version-x64.exe"

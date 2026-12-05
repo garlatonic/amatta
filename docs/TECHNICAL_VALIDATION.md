@@ -477,6 +477,10 @@ Windows 시작 메뉴에서 실행한 Amatta 1.0.0의 수집기가 응답했지�
 
 v1.0.0에 연결 안내를 추가한 로컬 빌드에서 빈 세션 화면의 **프로젝트 연결 방법**을 열었다. 패키징한 창에 표시된 Codex와 Claude Code 명령을 한글과 공백이 있는 임시 프로젝트의 PowerShell에서 각각 실행해 설정 파일 생성을 확인했다. 배포 리소스 검증에서는 별도 수집기로 합성 이벤트를 수신하고 연결을 해제해 원본 설정 복원을 확인했다. 단위 테스트 94건, 타입 검사, Windows x64 빌드, 패키징한 앱과 Edge 렌더러의 화면 검증이 통과했다. 이 점검에서 실제 프로젝트의 신뢰 후 첫 이벤트 수신은 미확인이다.
 
+### Windows 패키징 의존성 재검증 · 2026-12-05
+
+Windows x64와 Node.js 24.7.0에서 패키징 도구를 갱신한 뒤 `npm audit --audit-level=moderate` 결과는 0건이었다. 한글과 공백이 있는 출력 폴더에 `npm.cmd run package:win`으로 만든 `Amatta-Setup-1.0.0-x64.exe`의 제품 버전은 1.0.0이었다. 기존 연결 안내 빌드와 새 빌드의 `app.asar` 경로 63개가 모두 일치했다. `verify:package`는 새 배포 폴더에서 Codex·Claude Code Hook의 설치, 합성 이벤트 수신 및 설정 원복을 확인했다. [패키징 도구 선택](DECISIONS.md) · [Windows PR 검증 절차](../.github/workflows/windows-pr.yml)
+
 ## 4단계 Windows 설치 및 배포본 검증
 
 Windows x64에서 Electron 45.5.0과 electron-builder 26.18.0으로 사용자별 NSIS 설치 파일 `Amatta-Setup-0.2.0-x64.exe`를 생성했다. 프로젝트 설정과 사용자 Codex 홈을 분리한 임시 설치 경로에 설치했을 때 시작 메뉴에 `Amatta.lnk`가 등록됐다. 이 파일은 코드 서명되지 않은 로컬 빌드다.

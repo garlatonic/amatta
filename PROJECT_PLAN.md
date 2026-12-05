@@ -552,7 +552,7 @@ Claude의 상용 서비스 응답 검증은 보류했다. 현재 대화형 검�
 
 ### 후속 검증 — ChatGPT Windows 앱 알림
 
-**Amatta v1.0.0 Windows 설치본에서 일반 채팅 응답 완료 알림 수신은 미지원이다.** 2026-12-05 실험에서 Windows의 표시 제한이 없는 상태에서도 ChatGPT 데스크톱의 일반 채팅 알림이 관측되지 않아 위젯 연동을 보류한다. [미지원 기록 #12](https://github.com/garlatonic/amatta/issues/12) · [Windows 실측 결과](docs/TECHNICAL_VALIDATION.md#chatgpt-windows-일반-채팅-재검증--2026-12-05)
+**Amatta v1.0.1 Windows 설치본에서 일반 채팅 응답 완료 알림 수신은 미지원이다.** 2026-12-05 실험에서 Windows의 표시 제한이 없는 상태에서도 ChatGPT 데스크톱의 일반 채팅 알림이 관측되지 않아 위젯 연동을 보류한다. [미지원 기록 #12](https://github.com/garlatonic/amatta/issues/12) · [Windows 실측 결과](docs/TECHNICAL_VALIDATION.md#chatgpt-windows-일반-채팅-재검증--2026-12-05)
 
 1. 일반 채팅의 새 알림이 Windows 알림 센터에 나타나는 앱 버전과 실행 조건을 확보하면, 같은 조건에서 별도 검증 도구의 수신 시각과 대조한다. 읽기 권한 거절·철회, 시작 전에 있던 알림과 반복 조회도 점검한다.
 2. 실수신을 확인한 조건에서 Amatta 설정에 선택형 수집을 추가한다. 발신 앱과 알림 도착만 기록한다.

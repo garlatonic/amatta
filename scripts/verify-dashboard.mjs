@@ -156,7 +156,10 @@ async function verifySidebar(page, sessionId) {
     }, { expandedWidth, mainWidth }, { timeout: 5000 }),
     toggle.click(),
   ]);
-  await page.waitForFunction(() => document.querySelector('.session-sidebar').getBoundingClientRect().width <= 60);
+  await page.waitForFunction(() => {
+    const rail = document.querySelector('.session-sidebar');
+    return rail.offsetWidth === 60 && rail.getAnimations().length === 0;
+  });
   const rail = await sidebar.boundingBox();
   const railWidth = rail.width;
   assert.ok(railWidth > 0 && Math.abs((await main.boundingBox()).width - mainWidth - expandedWidth + railWidth) <= 1,
@@ -1151,6 +1154,29 @@ async function verify() {
     await screenshot(page, 'empty');
     stage = '데스크톱 제목 표시줄과 메뉴·방문 기록';
     await verifyTitleBar(dashboard);
+
+    stage = '빈 세션에서 프로젝트 연결 안내와 설치 명령 확인';
+    await page.getByRole('button', { name: '프로젝트 연결 방법' }).click();
+    const guide = page.getByRole('region', { name: '프로젝트 연결', exact: true });
+    const setupProject = join(directory, '프로젝트 연결 확인');
+    await mkdir(setupProject);
+    for (const [tool, title, target] of [
+      ['codex', 'Codex CLI 연결 방법', '.codex/hooks.json'],
+      ['claude-code', 'Claude Code 연결 방법', '.claude/settings.local.json'],
+    ]) {
+      const toggle = guide.getByRole('button', { name: title, exact: true });
+      if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+      const command = await guide.getByRole('region', { name: title, exact: true }).locator('pre code').innerText();
+      const psLiteral = value => "'" + value.replace(/['\u2018-\u201b]/gu, "'$&") + "'";
+      assert.equal(command, 'node ' + psLiteral(join(scriptsRoot, tool, 'manage-hooks.mjs')) + ' install '
+        + psLiteral(target.replaceAll('/', '\\')) + ' ' + psLiteral(connection));
+      await runFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command],
+        { cwd: setupProject, windowsHide: true, timeout: 8000 });
+      const config = JSON.parse(await readFile(join(setupProject, target), 'utf8'));
+      assert.ok(config.hooks.SessionStart.length > 0, title + '의 프로젝트 설정이 생성되어야 합니다.');
+    }
+    await page.getByRole('button', { name: '뒤로 가기' }).click();
+    await page.getByRole('heading', { name: '아직 연결된 세션이 없어요' }).waitFor();
 
     stage = '동일 경로 세션 구분, 정렬 및 필터';
     await sendHook(connection, approval, 'UserPromptSubmit', { turn_id: 'turn-a-initial' });

@@ -80,6 +80,10 @@ Windows 로그인 자동 시작은 사용자가 설정에서 켤 때 현재 계�
 
 Windows x64는 electron-builder의 NSIS 사용자별 설치 파일로 배포한다. 앱의 코드·렌더러는 `app.asar`에 넣는다. 외부 PowerShell에서 Node로 호출하는 Hook 관리 도구·전달기와 어댑터는 `resources/cli` 아래에 원래의 상대 경로를 유지한다. 설치한 앱은 시작 메뉴 바로가기와 같은 앱 ID를 쓰며, 자기 실행 파일을 가리키는 바로가기에 고정된 알림 클릭 식별자를 설정한다. [Electron의 Windows 알림 요구사항](https://www.electronjs.org/docs/latest/tutorial/notifications#windows)
 
+2026-12-05에 Windows 빌드 도구를 `electron-builder 27.0.0-alpha.16`과 `@electron/asar 4.3.4`로 고정했다. 26 계열의 ASAR·Squirrel 의존성은 보안 패치가 없는 `glob 7`을 설치했고, 새 잠금 파일은 `glob 14.0.7`을 사용한다. GitHub Releases에서 설치 파일을 직접 배포하므로 `publish: null`을 지정한다. [glob 보안 공지](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) · [electron-builder v27 빌드 변경](https://www.electron.build/docs/migration/v27-build-changes/)
+
+한글과 공백이 있는 출력 경로에서 v27 기본 NSIS 배치 실행기가 따옴표 오류로 중단됐다. 같은 경로를 처리하던 v26의 네이티브 `makensis.exe`를 쓰도록 `toolsets.nsis`를 `0.0.0`(NSIS 3.0.4.1)으로 고정한다. `dev` 대상 PR의 Windows 러너에서 설치, 설치된 앱 실행, 시작 메뉴 바로 가기까지 검증한다.
+
 프로젝트에서 관리 명령을 실행하면 Git에서 제외되는 전용 폴더에 기존 설정을 백업한 뒤 관측용 Hook을 병합한다. 설치 기록으로 소유권을 확인해 해제하고 사용자가 추가·수정한 항목을 보존한다. 설치 전 구성과 같아졌을 때는 백업으로 원래 바이트까지 복원한다. Codex의 신뢰 여부는 사용자가 프로젝트에서 검토한다.
 
 ## 5단계 · Claude Code와 Codex 동시 관찰

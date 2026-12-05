@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import asar from '@electron/asar';
+import { extractFile, listPackage } from '@electron/asar';
 
 if (process.platform !== 'win32' || process.argv.length !== 3) {
   throw new Error('Windows 사용법: node scripts/verify-package.mjs <win-unpacked 또는 설치 폴더>');
@@ -15,7 +15,7 @@ const archive = join(distribution, 'resources', 'app.asar');
 const manager = join(distribution, 'resources/cli/scripts/codex/manage-hooks.mjs');
 const claudeManager = join(distribution, 'resources/cli/scripts/claude-code/manage-hooks.mjs');
 const readPacked = name => {
-  const data = asar.extractFile(archive, normalize(name));
+  const data = extractFile(archive, normalize(name));
   assert.ok(data.length, '빈 패키지 파일 ' + name);
   return data;
 };
@@ -30,7 +30,7 @@ const html = readPacked('dist/index.html').toString('utf8');
 const assets = Array.from(html.matchAll(/(?:src|href)="\.\/(assets\/[\w.-]+)"/gu), match => match[1]);
 assert.ok(assets.some(asset => asset.endsWith('.js')) && assets.some(asset => asset.endsWith('.css')));
 for (const asset of assets) readPacked('dist/' + asset);
-const files = asar.listPackage(archive).map(name => name.replaceAll('\\', '/').slice(1));
+const files = listPackage(archive).map(name => name.replaceAll('\\', '/').slice(1));
 for (const suffix of ['.woff2', '.png']) {
   const asset = files.find(name => name.startsWith('dist/assets/') && name.endsWith(suffix));
   assert.ok(asset, '누락된 위젯 또는 글꼴 리소스 ' + suffix);

@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('amatta', {
     return unsubscribe;
   },
   readState: () => ipcRenderer.invoke('amatta:read-state'),
+  readProjectSetup: () => ipcRenderer.invoke('amatta:read-project-setup'),
   readSessionDetail: (identity, runId) => ipcRenderer.invoke('amatta:read-session-detail', identity, runId),
   focusTerminal: (identity, runId) => ipcRenderer.invoke('amatta:focus-terminal', identity, runId),
   readSettings: () => ipcRenderer.invoke('amatta:read-settings'),

@@ -85,6 +85,7 @@ export interface OpenSession {
 }
 
 export type ThemePreference = 'light' | 'dark' | 'system';
+export type ProjectSetupCommands = Record<'codex' | 'claude-code', string>;
 export type EditCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'selectAll';
 
 export interface WidgetAppearance {

@@ -6,6 +6,72 @@
 
 1단계에서 기존 기록을 상태 저장소에 재생한 결과와 합성 검증은 [1단계 검증](#1단계-수집기와-상태-관리)에 정리했다.
 
+## ChatGPT Windows 앱 알림 수집 가능성 · 2026-12-04
+
+Windows 26H2에서 Amatta 1.0.0의 기존 수집기와 ChatGPT 패키지 `OpenAI.Codex` 버전 `26.1123.12889.0`을 확인했다.
+
+| 대상과 수집 경로 | 이 PC에서 확인한 결과 | 지원 판단 |
+| --- | --- | --- |
+| 로컬 Work·Codex 작업의 프로젝트 Hook | 실행 중인 Amatta 수집기에서 `evidence=live`와 이번 Codex 세션 ID의 일치를 확인했다. 이 세션에서 `PreToolUse`, `PostToolUse`, `PermissionRequest`를 수신했다. | 일부 지원. Hook이 연결된 로컬 프로젝트에서 도구 활동과 승인 요청 신호를 확인했다. 이번 실험에서 데스크톱 응답 종료 배너와 `Stop`의 대응은 미검증이다. |
+| ChatGPT가 Windows 알림 센터에 보낸 알림 | 실제 사용자 계정의 `Get-StartApps`에서 ChatGPT의 앱 ID가 `OpenAI.Codex_2p2nqsd0c76g0!App`이었다. Windows 알림 발신자 설정에서 같은 ID에 `LastNotificationAddedTime` 값이 있었다. | Amatta 실수신 미검증. 발신자 기록만으로 알림을 발생시킨 대화나 종류를 알 수 없다. |
+
+OpenAI는 로컬에서 실행·조정되는 Work와 Codex의 Hook을 지원한다. 데스크톱 설정에서는 턴 완료 알림을 항상 표시하거나 앱이 백그라운드일 때만 표시하도록 설정할 수 있고, 승인·질문 알림도 조절할 수 있다. 일반 채팅의 모든 응답에 Windows 알림이 생기는지는 미검증이다. [로컬·클라우드 Hook 적용 범위](https://learn.chatgpt.com/docs/hooks#hooks-with-cloud-orchestration) · [ChatGPT 데스크톱 알림 설정](https://learn.chatgpt.com/docs/notifications)
+
+Windows 알림 수신을 검증하려면 패키지 매니페스트에 `userNotificationListener`를 선언하고, UI에서 사용자의 알림 읽기 동의를 받아야 한다. 권한은 다른 앱의 알림에도 적용되므로, 실험에서는 내용에 접근하기 전에 ChatGPT 앱 ID로 거르고 도착 시각과 알림 ID만 비교한다. 현재 NSIS 배포에는 리스너가 없다. 다음 검증은 일반 채팅에서 응답을 한 번 받은 뒤 Windows 알림 센터와 리스너 양쪽에 같은 새 알림이 나타나는지 대조하는 것이다. [Microsoft 알림 리스너](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/notification-listener) · [기존 설치 프로그램에 패키지 ID 추가](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps-overview)
+
+### 1단계 검증 도구와 재현 방법
+
+Windows x64에서 [빌드 스크립트](../scripts/chatgpt/build-probe.ps1)로 개발용 패키지를 생성했다. .NET Framework의 C# 컴파일러와 Windows 메타데이터를 사용한다. 패키지 ID는 `Amatta.ChatGPTNotificationProbe`다. 실제 사용자 계정에서 등록을 시도했으나, 이 PC의 Windows가 서명되지 않은 개발용 패키지를 `0x80073CFF`로 차단했다. 권한 대화상자, 허용·거절·철회, 일반 채팅 알림 실수신은 미검증이다.
+
+빌드된 실행 파일의 알림 판정 코드에 합성 입력 6건을 주입했다. 시작 전 알림을 제외하고 새 알림을 수용했으며, 같은 시각을 다른 시간대로 전달한 중복도 제외했다. 같은 ID의 새 시각과 같은 시각의 다른 ID는 각각 수용했고, 재시작 전 알림은 제외했다. 매니페스트의 알림 읽기 권한 선언과 로고 3종의 크기도 확인했다.
+
+**현재 PC에서 알림 발신 확인.** 저장소에서 `npm.cmd run test:chatgpt`를 실행한다. 일반 채팅에 질문을 보내고 다른 앱으로 전환한 뒤, Windows 알림 센터에서 직접 본 결과를 입력한다. 명령은 테스트 전후의 ChatGPT 발신 시각(`LastNotificationAddedTime`), 앱 알림 권한(`ToastNotifier.Setting`), 현재 사용자의 표시 모드(`NotificationMode`)를 보여 준다. 발신 시각만으로 대화를 식별할 수 없다. `npm.cmd run test:chatgpt -- --status`는 현재 값만 조회한다.
+
+**Windows 11 x64에서 수신 도구 실행.** `release/Amatta-ChatGPT-Notification-Probe-x64.msix`가 준비된 프로젝트에서 `npm.cmd run test:chatgpt:listener`를 실행한다. 전용 패키지가 없으면 Windows가 모든 사용자용 설치에 관리자 승인을 요청한다. 설치 후 검증 창의 **알림 읽기 시작**을 눌러 알림 접근을 허용할 수 있다. 아래의 실험 순서로 Windows 알림 센터와 검증 창을 대조한다. 일반 채팅의 출력 문구와 시스템 알림 내용은 수집하지 않는다. [Microsoft의 Windows 11 테스트 패키지 설치 안내](https://learn.microsoft.com/windows/msix/package/unsigned-package)
+
+MSIX를 다시 만들 때는 Windows PowerShell에서 `.\scripts\chatgpt\build-probe.ps1 -MakeAppx '설치된 Windows SDK의 x64 makeappx.exe 경로'`를 사용한다. 이 PC에서는 Microsoft MakeAppx 10.0.26100.8249로 빌드한 MSIX의 패키지 ID, 알림 읽기 권한, 파일 목록과 실행 파일·로고의 해시를 확인했다. 테스트 MSIX의 이름은 `Amatta.ChatGPTNotificationProbe.Test`다. 이 패키지를 모든 사용자에서 정리하려면 관리자 PowerShell에서 `Get-AppxPackage -AllUsers -Name Amatta.ChatGPTNotificationProbe.Test | Remove-AppxPackage -AllUsers`를 실행한다.
+
+이 PC에서 `npm.cmd run test:chatgpt:listener`로 관리자 승인을 거쳐 테스트 MSIX 등록에 성공했다. 설치 경로에서 `NotificationProbe.exe`가 실행됐고, 사용자가 접근을 허용한 검증 창에서 새 ChatGPT 알림을 기다리는 상태를 확인했다.
+
+2026-12-04의 일반 채팅 실험 1회에서 사용자는 응답 후 Windows 알림 센터에 새 ChatGPT 알림이 없었다고 보고했다. 검증 창에는 0건이었고 ChatGPT 발신자의 마지막 등록 시각은 전날 그대로였다. Windows 알림 서비스 두 개는 실행 중이었다. 이번 실험은 일반 채팅의 알림 발신이나 리스너 실수신을 입증하지 않는다. 같은 조건에서 Windows 알림 센터에 실제로 도착한 ChatGPT 알림을 확보해 다시 대조해야 한다.
+
+사용자는 ChatGPT의 응답 완료 알림을 **항상**으로 설정했다고 확인했다. Windows에서 ChatGPT 앱 ID로 조회한 `ToastNotifier.Setting`은 `Enabled`였다. 대조 실험에서는 등록된 Amatta 발신자로 진단 알림 한 건을 보내고 그 알림의 고유 태그와 그룹이 Amatta의 Windows 알림 기록에 들어간 것을 확인했다. 이 대조 결과의 범위는 Amatta의 발신과 Windows 알림 센터까지다. ChatGPT 발신자만 표시하는 검증 창은 별도로 확인해야 한다.
+
+**개발용 패키지 등록이 허용된 Windows x64 PC**에서는 기존 ZIP 방식도 쓸 수 있다. 소스를 직접 빌드할 경우 저장소 루트의 Windows PowerShell로 실행한다.
+
+```powershell
+.\scripts\chatgpt\build-probe.ps1
+Add-AppxPackage -Register (Resolve-Path .\release\chatgpt-notification-probe\AppxManifest.xml).Path
+```
+
+빌드 결과만 옮길 때는 `release/Amatta-ChatGPT-Notification-Probe-x64.zip`을 개발용 PC에 복사하고 압축을 푼다. 압축을 푼 폴더에서 `Add-AppxPackage -Register (Resolve-Path .\AppxManifest.xml).Path`를 실행한다. 등록을 해제할 때까지 해당 폴더를 유지한다.
+
+1. 시작 메뉴에서 **Amatta ChatGPT 알림 검증**을 열고 **알림 읽기 시작**을 누른다. 먼저 권한을 거절해 수집이 멈추는지 확인한다. Windows의 알림 액세스 설정에서 검증 앱을 허용한 뒤 다시 시작한다.
+2. 시작 전에 알림 센터에 남은 ChatGPT 알림이 목록에 뜨지 않는지 확인한다. ChatGPT 일반 채팅에 짧은 요청을 보내고 다른 창으로 전환한다. Windows 알림 센터에 새 ChatGPT 알림이 나타나면 검증 창에 같은 시각의 알림이 하나만 남는지 대조한다. Windows 알림 자체가 없으면 그 조건도 기록한다.
+3. 다른 앱의 알림이 목록에 뜨지 않는지, Windows에서 검증 앱의 알림 읽기 권한을 철회하면 수집이 멈추는지 확인한다. 검증 창은 1초 간격으로 알림 센터를 조회하므로 조회 사이에 추가됐다 사라진 알림은 놓칠 수 있다. 결과는 창에만 표시한다.
+4. 검증 후 창을 닫고 아래 명령으로 검증 앱 등록을 해제한다.
+
+```powershell
+Get-AppxPackage -Name Amatta.ChatGPTNotificationProbe | Remove-AppxPackage
+```
+
+## ChatGPT Windows 일반 채팅 재검증 · 2026-12-05
+
+**ChatGPT 데스크톱 일반 채팅의 응답 완료 알림 수신은 Amatta v1.0.0 Windows 설치본에서 미지원이다.** 설치본에는 Windows 알림을 읽는 리스너가 없으며, 별도 진단 명령으로 일반 채팅이 Windows에 알림을 보냈는지 확인했다.
+
+이번 사용자 계정의 ChatGPT 패키지는 `OpenAI.Codex` 버전 `26.1120.6357.0`이었다. Windows가 보고한 ChatGPT 알림 권한은 `Enabled`였고 전역 알림과 Windows 푸시 알림 서비스도 켜져 있었다. 이 계정에는 전용 리스너 패키지 `Amatta.ChatGPTNotificationProbe.Test`가 등록되어 있지 않았다.
+
+| 확인한 조건 | 관측 결과 (한국 시각) |
+| --- | --- |
+| 일반 채팅에 질문을 보낸 직후 다른 앱으로 전환 | 사용자는 응답 후 `Win + N`에서 새 ChatGPT 알림을 보지 못했다. ChatGPT 발신 시각은 전후 모두 13:29:00이었다. 이때의 표시 모드는 측정하지 않았다. |
+| 방해 금지 스위치와 실제 표시 모드 비교 | 사용자가 확인한 방해 금지 스위치는 꺼져 있었다. 14:46부터 6분간 2초 간격으로 조회한 표시 모드는 `AlarmsOnly`였다. 같은 로그인 세션에서 집중 세션은 비활성, Windows 셸 상태는 `QUNS_BUSY`였다. |
+| Amatta 테스트 알림을 보낸 14:57의 대조 실험 | Windows 표시 모드는 전후 `Unrestricted`였다. Amatta의 고유 태그·그룹이 Windows 알림 기록에 들어갔고 Amatta 발신 시각도 갱신됐다. |
+| 일반 채팅에 다시 질문하고 다른 앱으로 전환 | ChatGPT 알림 권한은 전후 `Enabled`, 표시 모드는 전후 `Unrestricted`였다. 사용자는 `Win + N`에서 이번 대화의 알림을 보지 못했고, ChatGPT 발신 시각은 다시 13:29:00 그대로였다. |
+
+`AlarmsOnly`에서는 일반 배너가 억제된다. `QUNS_BUSY`는 전체 화면이나 프레젠테이션 설정에서 보고될 수 있다. 표시 모드가 바뀐 이유는 확인되지 않았다. [Microsoft 알림 표시 모드](https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastnotificationmode?view=winrt-28000) · [Windows 셸 알림 상태](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ne-shellapi-query_user_notification_state)
+
+두 차례 모두 Windows 알림 센터와 ChatGPT 발신 기록에서 새 알림을 확인할 수 없었다. 두 번째 관측은 Windows의 표시 제한만으로 설명하기 어렵다. 일반 채팅 응답이 알림 센터에 도착하는 조건을 재현하면 같은 알림을 리스너가 받는지 대조할 수 있다. [ChatGPT 데스크톱 알림 안내](https://learn.chatgpt.com/docs/notifications) · [후속 수신 검증 #11](https://github.com/garlatonic/amatta/issues/11)
+
 ## 0단계 실행 환경
 
 | 항목 | 이 작업에서 관측한 값 |
@@ -404,6 +470,16 @@ Windows x64에서 `npm.cmd run package:win`으로 만든 `Amatta-Setup-0.2.0-x64
 Windows x64 빌드 10.0.26300, Node.js 24.18.0에서 Electron을 45.6.1로 갱신했다. 이 버전은 Chromium 156.0.8078.129를 포함한다. 12월 1일 점검에서 언급한 Chrome 보안 수정은 같은 계열의 156.0.8078.114에 반영됐다. 갱신한 잠금 파일의 npm 감사 결과는 0건이었다. [Electron 45.6.1 릴리즈 노트](https://releases.electronjs.org/release/v45.6.1) · [Chrome 보안 공지](https://chromereleases.googleblog.com/2026/11/extended-stable-update-for-desktop_01590513949.html)
 
 단위 테스트 94건, Codex 합성 Hook 8종·47건, 두 도구의 합성 혼합 세션 검증이 통과했다. `npm.cmd run package:win`으로 만든 배포 폴더에서 두 Hook의 설치·수신·원복을 확인했고, `verify-dashboard.mjs --packaged`로 실제 대시보드와 위젯의 탐색, 알림 열람, 재실행 후 설정 복원을 확인했다. 로컬 설치 파일의 Authenticode 상태는 `NotSigned`였다. 실제 Windows 알림 센터 배너 클릭과 스마트 앱 컨트롤 적용 PC에서의 설치·실행 여부는 이 결과로 확정할 수 없다.
+
+### EXE 설치 후 첫 프로젝트 연결 · 2026-12-05
+
+Windows 시작 메뉴에서 실행한 Amatta 1.0.0의 수집기가 응답했지만 세션은 0개였다. 대상 프로젝트에는 `.codex/hooks.json`이 없었다. 설치 폴더의 `resources/cli/scripts/codex/manage-hooks.mjs`를 Node.js 24.7.0으로 실행한 뒤 Codex CLI 0.172.0의 `hooks/list`로 조회했다. 이 프로젝트의 Amatta 명령 8개가 모두 로드됐고 오류와 경고는 0건이었다. 등록 직후 8개 모두 `enabled=true`, `trustStatus=untrusted`였다. 실제 사용자가 신뢰를 선택하는 곳은 Codex 대화창의 `/hooks`다. 이벤트 상세의 `t`는 선택한 명령을 신뢰한다. [Codex 0.172.0의 Hook 검토 화면](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/tui/src/bottom_pane/hooks_browser_view.rs)
+
+v1.0.0에 연결 안내를 추가한 로컬 빌드에서 빈 세션 화면의 **프로젝트 연결 방법**을 열었다. 패키징한 창에 표시된 Codex와 Claude Code 명령을 한글과 공백이 있는 임시 프로젝트의 PowerShell에서 각각 실행해 설정 파일 생성을 확인했다. 배포 리소스 검증에서는 별도 수집기로 합성 이벤트를 수신하고 연결을 해제해 원본 설정 복원을 확인했다. 단위 테스트 94건, 타입 검사, Windows x64 빌드, 패키징한 앱과 Edge 렌더러의 화면 검증이 통과했다. 이 점검에서 실제 프로젝트의 신뢰 후 첫 이벤트 수신은 미확인이다.
+
+### Windows 패키징 의존성 재검증 · 2026-12-05
+
+Windows x64와 Node.js 24.7.0에서 패키징 도구를 갱신한 뒤 `npm audit --audit-level=moderate` 결과는 0건이었다. 한글과 공백이 있는 출력 폴더에 `npm.cmd run package:win`으로 만든 `Amatta-Setup-1.0.0-x64.exe`의 제품 버전은 1.0.0이었다. 기존 연결 안내 빌드와 새 빌드의 `app.asar` 경로 63개가 모두 일치했다. `verify:package`는 새 배포 폴더에서 Codex·Claude Code Hook의 설치, 합성 이벤트 수신 및 설정 원복을 확인했다. [패키징 도구 선택](DECISIONS.md) · [Windows PR 검증 절차](../.github/workflows/windows-pr.yml)
 
 ## 4단계 Windows 설치 및 배포본 검증
 

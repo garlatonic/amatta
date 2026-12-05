@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createNotificationPolicy } from '../src/domain/notification-policy.mjs';
-import { copyCharacterPrompt, createSessionNavigation, isSessionIdentity, widgetBounds, widgetSnapshot } from '../src/main/desktop-native.mjs';
+import { copyCharacterPrompt, createSessionNavigation, isSessionIdentity, projectSetupCommands, widgetBounds, widgetSnapshot } from '../src/main/desktop-native.mjs';
 import { createSettingsStore } from '../src/main/desktop-settings.mjs';
 import { readDesktopState, readProjectPath, readSessionDetail, watchNotificationEvents } from '../src/main/desktop-state.mjs';
 import { createWidgetReminders, pruneWidgetReminders, widgetWithReminder } from '../src/main/widget-reminders.mjs';
@@ -143,6 +143,7 @@ export async function launchRenderer(connectionFile, profile, root) {
     }
     await installPreload(page, dashboardUrl, join(root, 'src/preload/desktop.cjs'), {
       'amatta:read-state': async () => ({ ...reminders.dashboardState(await refresh()), notificationFeed: feed }),
+      'amatta:read-project-setup': () => projectSetupCommands(join(root, 'scripts'), connectionFile),
       'amatta:read-session-detail': (identity, runId) =>
         dashboardVisible ? readSessionDetail(connectionFile, identity, runId, reminders.receipts()) : null,
       'amatta:read-settings': settings.read,
